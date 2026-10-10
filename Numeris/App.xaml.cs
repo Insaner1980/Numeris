@@ -13,6 +13,7 @@ using Numeris.ViewModels;
 using Numeris.ViewModels.Sources;
 using Numeris.Views;
 using System;
+using System.Threading.Tasks;
 
 namespace Numeris;
 
@@ -28,20 +29,28 @@ public partial class App : Application
         Services = ConfigureServices();
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         _ = Services.GetRequiredService<SqliteDatabase>();
         Services.GetRequiredService<CredentialVault>().RemoveRetiredCredentials();
         var migration = Services.GetRequiredService<LegacyDataMigrationService>();
-        LaunchMainWindow(() => migration.ImportAllAsync().GetAwaiter().GetResult());
+        await LaunchMainWindow(() => migration.ImportAllAsync().GetAwaiter().GetResult());
     }
 
-    internal void LaunchMainWindow(Action importLegacyData)
+    /// <summary>
+    /// Ikkuna avautuu heti käynnistysruudun kanssa; legacy-tuonti ajetaan taustalla ja ensimmäinen sivu
+    /// ladataan vasta sen jälkeen, jotta raportit näkevät tuodun datan.
+    /// </summary>
+    internal async Task LaunchMainWindow(Action importLegacyData)
     {
+        var window = Services.GetRequiredService<MainWindow>();
+        _window = window;
+        _window.Activate();
+
         string? importError = null;
         try
         {
-            importLegacyData();
+            await Task.Run(importLegacyData);
         }
         catch (Exception ex)
         {
@@ -53,8 +62,7 @@ public partial class App : Application
             Services.GetRequiredService<ShellViewModel>().LegacyImportErrorMessage = importError;
         }
 
-        _window = Services.GetRequiredService<MainWindow>();
-        _window.Activate();
+        window.CompleteStartup();
     }
 
     private static ServiceProvider ConfigureServices()
@@ -75,6 +83,7 @@ public partial class App : Application
         services.AddSingleton<PerformanceRepository>();
         services.AddSingleton<BingRepository>();
         services.AddSingleton<InsightMetricsRepository>();
+        services.AddSingleton<PortfolioRepository>();
 
         services.AddSingleton<UptimeClient>();
         services.AddSingleton<SitemapClient>();
@@ -95,6 +104,7 @@ public partial class App : Application
 
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<DashboardViewModel>();
+        services.AddTransient<PageDetailViewModel>();
         services.AddTransient<CloudflareViewModel>();
         services.AddTransient<SearchConsoleViewModel>();
         services.AddTransient<BingViewModel>();

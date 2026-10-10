@@ -55,8 +55,11 @@ public sealed class StatusCodeInsight
     public List<StatusCodeIssueRow> TopCodes { get; set; } = new();
     public string SuccessRateText { get; set; } = "—";
     public string ClientErrorsText { get; set; } = "—";
+    public string ClientErrorsShareText { get; set; } = "";
     public string ServerErrorsText { get; set; } = "—";
+    public string ServerErrorsShareText { get; set; } = "";
     public string TopIssueText { get; set; } = "None";
+    public string TopIssueDetailText { get; set; } = "No 4xx or 5xx responses";
 }
 
 public sealed class WebAnalyticsDay

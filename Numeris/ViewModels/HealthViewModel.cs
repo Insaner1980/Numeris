@@ -9,13 +9,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
 using Numeris.Helpers;
 using Numeris.Models;
 using Numeris.Services.Api;
 using Numeris.Services.Database.Repositories;
 using Numeris.Themes;
-using SkiaSharp;
 
 namespace Numeris.ViewModels;
 
@@ -47,7 +45,8 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial string SitemapSummaryText { get; set; } = "—";
     [ObservableProperty] public partial string SitemapLastUpdatedText { get; set; } = "Last refreshed —";
     [ObservableProperty] public partial string UptimeOverviewText { get; set; } = "No uptime data";
-    [ObservableProperty] public partial string UptimeLastCheckedText { get; set; } = "Last check —";
+    [ObservableProperty] public partial string UptimeDetailText { get; set; } = "";
+    [ObservableProperty] public partial string UptimeLastCheckedText { get; set; } = "Not checked yet";
     [ObservableProperty] public partial string ResponseChartSummaryText { get; set; } = "No samples";
     [ObservableProperty] public partial string IncidentChartSummaryText { get; set; } = "No failed probes";
     public HealthViewModel(
@@ -112,7 +111,7 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
             if (_disposed || loadVersion != _loadVersion) return;
 
             var statuses = (await statusTask).SelectMany(rows => rows).ToList();
-            ReplaceCollection(Domains, statuses);
+            Domains.ReplaceWith(statuses);
             UpdateUptimeSummary(statuses);
             BuildUptimeCharts(await dailyTask);
             ReplaceSitemap(await sitemapTask);
@@ -187,7 +186,7 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
             var storedUrls = await _sitemapRepo.ListUrlsAsync(domain);
             if (_disposed || domain != _shell.SelectedDomain) return;
             ReplaceSitemap(storedUrls);
-            SitemapSummaryText = $"{SitemapUrls.Count} URLs ({newUrls} new, {removedUrls} removed)"
+            SitemapSummaryText = $"{DisplayFormat.Number(SitemapUrls.Count)} URLs ({newUrls} new, {removedUrls} removed)"
                 + (failures.Count > 0 ? $". Refresh failed: {string.Join("; ", failures)}" : "");
         }
         catch (Exception ex)
@@ -209,14 +208,14 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
         SitemapUrls = new(active);
         SitemapLastUpdatedText = BuildSitemapLastUpdatedText(active);
         SitemapSummaryText = active.Count > 0
-            ? $"{active.Count} URLs in sitemap"
-            : "No sitemap data — press Refresh to fetch";
+            ? $"{DisplayFormat.Number(active.Count)} URLs in sitemap"
+            : "No sitemap data yet";
     }
 
     private void BuildUptimeCharts(IReadOnlyList<UptimeCheckDay> rows)
     {
-        var dates = rows.Select(r => r.Date).Distinct().OrderBy(d => d).ToArray();
-        var labels = dates.Select(ShortDate).ToArray();
+        var dates = DateSeries.ContinuousDates(rows.Select(r => r.Date));
+        var labels = DateSeries.Labels(dates);
         var responseDict = rows.GroupBy(r => r.Date).ToDictionary(g => g.Key, g => g.Average(r => r.AvgResponseMs));
         var incidentsDict = rows.GroupBy(r => r.Date).ToDictionary(g => g.Key, g => g.Sum(r => r.Incidents));
         var responseValues = dates.Select(d => responseDict.TryGetValue(d, out var v) ? v : null).ToArray();
@@ -225,26 +224,13 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
         var maxResponse = measuredValues.DefaultIfEmpty(0).Max();
         var maxIncidents = incidentsValues.DefaultIfEmpty(0).Max();
         ResponseChartSummaryText = measuredValues.Length > 0
-            ? $"{Math.Round(measuredValues.Average(), 0).ToString("0", CultureInfo.InvariantCulture)} ms average"
+            ? $"{DisplayFormat.Milliseconds(measuredValues.Average())} average"
             : "No timed samples";
         IncidentChartSummaryText = maxIncidents > 0
-            ? $"{incidentsValues.Sum().ToString(CultureInfo.InvariantCulture)} total"
+            ? $"{DisplayFormat.Number(incidentsValues.Sum())} total"
             : "No failed probes";
 
-        ResponseSeries = new ISeries[]
-        {
-            new LineSeries<double?>
-            {
-                Name = "Avg response (ms)",
-                Values = responseValues,
-                Stroke = new SolidColorPaint(ChartPalette.Accent) { StrokeThickness = 2 },
-                GeometryStroke = new SolidColorPaint(ChartPalette.Accent) { StrokeThickness = 2 },
-                GeometryFill = new SolidColorPaint(ChartPalette.Accent),
-                Fill = new SolidColorPaint(ChartPalette.Accent.WithAlpha(40)),
-                GeometrySize = 0,
-                LineSmoothness = 0.4,
-            },
-        };
+        ResponseSeries = new ISeries[] { ChartTheme.CreateLineSeries("Avg response (ms)", responseValues, ChartPalette.Accent, area: true) };
         ResponseXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
         ResponseYAxes = new[]
         {
@@ -255,10 +241,10 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
             }),
         };
 
-        IncidentsSeries = new ISeries[]
-        {
-            ChartTheme.CreateMatteColumnSeries("Failed probes", incidentsValues),
-        };
+        // Nollarivit eivät ole kaavio: tyhjä tila kertoo, ettei epäonnistuneita tarkistuksia ollut.
+        IncidentsSeries = maxIncidents == 0
+            ? Array.Empty<ISeries>()
+            : new ISeries[] { ChartTheme.CreateMatteColumnSeries("Failed probes", incidentsValues) };
         IncidentsXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
         IncidentsYAxes = new[]
         {
@@ -275,20 +261,26 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
         if (statuses.Count == 0)
         {
             UptimeOverviewText = "No monitored domains";
-            UptimeLastCheckedText = "Last check —";
+            UptimeDetailText = "";
+            UptimeLastCheckedText = "Not checked yet";
             return;
         }
 
         var incidents = statuses.Sum(status => status.Incidents);
         var upCount = statuses.Count(status => string.Equals(status.Status, "up", StringComparison.OrdinalIgnoreCase));
-        UptimeOverviewText = $"{upCount}/{statuses.Count} domains up - {incidents} failed probes (all samples)";
+        if (statuses.Count == 1) UptimeOverviewText = upCount == 1 ? "Site is up" : "Site is down";
+        else if (upCount == statuses.Count) UptimeOverviewText = $"All {statuses.Count} domains up";
+        else UptimeOverviewText = $"{statuses.Count - upCount} of {statuses.Count} domains down";
+        UptimeDetailText = incidents == 0
+            ? "No failed probes across all samples"
+            : $"{DisplayFormat.Number(incidents)} failed probes across all samples";
         var lastChecked = statuses
             .Select(status => ParseDateTime(status.LastCheckedAt))
             .Where(value => value is not null)
             .Max();
         UptimeLastCheckedText = lastChecked is null
-            ? "Last check —"
-            : $"Last check {lastChecked.Value.ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture)}";
+            ? "Not checked yet"
+            : $"Checked {DisplayFormat.Relative(lastChecked.Value)}";
     }
 
     private static string BuildSitemapLastUpdatedText(IReadOnlyList<SitemapUrl> urls)
@@ -298,8 +290,8 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
             .Where(value => value is not null)
             .Max();
         return lastSeen is null
-            ? "Last refreshed —"
-            : $"Last refreshed {lastSeen.Value.ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture)}";
+            ? "Not refreshed yet"
+            : $"Refreshed {DisplayFormat.Relative(lastSeen.Value)}";
     }
 
     private static DateTimeOffset? ParseDateTime(string? value)
@@ -323,20 +315,5 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
 
         var rounded = Math.Ceiling(maxResponse * 1.2 / 50.0) * 50.0;
         return Math.Max(100, rounded);
-    }
-
-    private static string ShortDate(string isoDate)
-    {
-        if (DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return $"{d.Month}/{d.Day}";
-        }
-        return isoDate;
-    }
-
-    private static void ReplaceCollection<T>(ObservableCollection<T> target, IEnumerable<T> source)
-    {
-        target.Clear();
-        foreach (var item in source) target.Add(item);
     }
 }

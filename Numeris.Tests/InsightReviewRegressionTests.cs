@@ -104,8 +104,9 @@ internal static class InsightReviewRegressionTests
             ("one inspected URL", baseline with { Indexing = new(5, 1, 1) }, null),
             ("HTTP minimum", baseline with { HttpStatus = new(99, 10, 10) }, null),
             ("HTTP client ratio", baseline with { HttpStatus = new(100, 5, 0) }, 55),
-            ("HTTP server precedence", baseline with { HttpStatus = new(100, 5, 1) }, 5),
-            ("HTTP server count", baseline with { HttpStatus = new(10000, 0, 10) }, 5),
+            ("HTTP server precedence", baseline with { HttpStatus = new(1000, 50, 10) }, 5),
+            ("HTTP server count only warns", baseline with { HttpStatus = new(10000, 0, 10) }, 30),
+            ("HTTP server share alone", baseline with { HttpStatus = new(100, 0, 1) }, null),
             ("HTTP below thresholds", baseline with { HttpStatus = new(1000, 49, 9) }, null),
             ("Bing fifty impressions", baseline with { BingImpressions = new(50, 0), BingClicks = new(0, 0) }, 130),
             ("Bing forty-nine impressions", baseline with { BingImpressions = new(49, 0) }, null),
@@ -132,7 +133,7 @@ internal static class InsightReviewRegressionTests
         {
             Freshness = new(1, 0, 1),
             CloudflareThreats = new(10, 0),
-            HttpStatus = new(100, 5, 1),
+            HttpStatus = new(1000, 5, 10),
             Indexing = new(10, 10, 8),
             WorstDecliningPage = new("/losing", 0, 10),
         };

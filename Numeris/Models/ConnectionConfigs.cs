@@ -78,6 +78,7 @@ public sealed class PerformanceUrlInfo
     public string Source { get; set; } = "manual";
     public bool Enabled { get; set; }
     public string CreatedAt { get; set; } = "";
+    public string SourceText => Source == "home" ? "Home page" : "Added manually";
 }
 
 public sealed class BingConnectionConfig

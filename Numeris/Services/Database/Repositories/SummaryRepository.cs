@@ -106,15 +106,15 @@ public sealed class SummaryRepository
                 VisitorsTotal = visitors.Total,
                 VisitorsDays = visitors.Days,
                 VisitorsLatestDate = visitors.LatestDate ?? "",
-                VisitorsChangePct = CompletePeriodChange(visitorsPrev.Total, visitors.Total, visitorsPrev.Days, visitors.Days, days, visitorsComplete),
+                VisitorsChangePct = PeriodComparison.CompleteChange(visitorsPrev.Total, visitors.Total, visitorsPrev.Days, visitors.Days, days, visitorsComplete),
                 ClicksTotal = clicks.Total,
                 ClicksDays = clicks.Days,
                 ClicksLatestDate = clicks.LatestDate ?? "",
-                ClicksChangePct = CompletePeriodChange(clicksPrev.Total, clicks.Total, clicksPrev.Days, clicks.Days, days, clicksComplete),
+                ClicksChangePct = PeriodComparison.CompleteChange(clicksPrev.Total, clicks.Total, clicksPrev.Days, clicks.Days, days, clicksComplete),
                 InstallsTotal = installsTotal,
-                InstallsChangePct = PctChange(installsPrev, installsTotal),
+                InstallsChangePct = PeriodComparison.PctChange(installsPrev, installsTotal),
                 RevenueTotal = Math.Round(revenueTotal * 100.0) / 100.0,
-                RevenueChangePct = PctChange(revenuePrev, revenueTotal),
+                RevenueChangePct = PeriodComparison.PctChange(revenuePrev, revenueTotal),
                 AverageRating = Math.Round(avgRating * 10.0) / 10.0,
                 RatingChange = Math.Round((avgRating - prevRating) * 10.0) / 10.0,
                 CrashRate = Math.Round(crashRate * 100.0) / 100.0,
@@ -157,7 +157,7 @@ public sealed class SummaryRepository
                 Impressions = current.Impressions,
                 Days = current.Days,
                 LatestDate = current.LatestDate ?? "",
-                ClicksChangePct = CompletePeriodChange(previous.Clicks, current.Clicks, previous.Days, current.Days, days,
+                ClicksChangePct = PeriodComparison.CompleteChange(previous.Clicks, current.Clicks, previous.Days, current.Days, days,
                     HasCompleteSitePeriods(connection, "bing_rank_traffic", "site_url", filter.WhereClause, filter.Parameters)),
             };
         });
@@ -195,10 +195,13 @@ public sealed class SummaryRepository
             if (statuses.Contains("Fail", StringComparer.Ordinal)) status = "Fail";
             else if (statuses.Contains("Warn", StringComparer.Ordinal)) status = "Warn";
             else if (statuses.Contains("Pass", StringComparer.Ordinal)) status = "Pass";
+            var measured = statuses.Count(value => value is "Pass" or "Warn" or "Fail");
             return new WebVitalsOverviewSummary
             {
                 Status = status,
-                Detail = $"{rows.Count(row => row.Metric == "largest_contentful_paint")} LCP, {rows.Count(row => row.Metric == "interaction_to_next_paint")} INP, {rows.Count(row => row.Metric == "cumulative_layout_shift")} CLS",
+                Detail = measured == 0
+                    ? "No CrUX field data"
+                    : $"{statuses.Count(value => value == "Pass")} of {measured} field metrics pass",
             };
         });
     }
@@ -253,19 +256,6 @@ public sealed class SummaryRepository
         }
         return dynamicParameters;
     }
-
-    private static double PctChange(double prev, double current)
-    {
-        if (prev == 0.0)
-        {
-            return current > 0.0 ? 100.0 : 0.0;
-        }
-        return Math.Round(((current - prev) / prev) * 1000.0) / 10.0;
-    }
-
-    private static double? CompletePeriodChange(long previous, long current, int previousDays, int currentDays, int days, bool completeSites)
-        => completeSites && previousDays == days && currentDays == days && previous > 0
-            ? PctChange(previous, current) : null;
 
     private static bool HasCompleteSitePeriods(SqliteConnection connection, string table, string identity,
         string filter, DynamicParameters parameters)

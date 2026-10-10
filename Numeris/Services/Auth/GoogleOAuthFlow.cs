@@ -75,9 +75,7 @@ public sealed class GoogleOAuthFlow
                 var host = await ReadCallbackHostAsync(reader, connectionTimeout.Token).ConfigureAwait(false);
                 var queryStart = parts[1].IndexOf('?');
                 var path = queryStart >= 0 ? parts[1][..queryStart] : parts[1];
-                isCallback = parts[0] == "GET" && path == "/oauth2callback"
-                    && (string.Equals(host, $"127.0.0.1:{port}", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(host, $"localhost:{port}", StringComparison.OrdinalIgnoreCase));
+                isCallback = IsCallbackRequest(parts[0], path, host, port);
                 var parsed = HttpUtility.ParseQueryString(queryStart >= 0 ? parts[1][(queryStart + 1)..] : "");
                 code = parsed["code"] ?? "";
                 error = ValidateCallback(isCallback, parsed, expectedState, code);
@@ -93,23 +91,40 @@ public sealed class GoogleOAuthFlow
                 error = "Malformed OAuth callback request";
             }
 
-            var message = error is null ? "Authorization response received. Return to Numeris to finish." : "Authorization did not complete. Return to Numeris to try again.";
-            var responseBody = $"<html><body style='font-family:sans-serif;text-align:center;padding-top:80px'><h1>Numeris</h1><p>{message}</p></body></html>";
-            var status = error is null ? "200 OK" : "400 Bad Request";
-            var responseBytes = Encoding.UTF8.GetBytes(
-                $"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n" +
-                $"Content-Length: {Encoding.UTF8.GetByteCount(responseBody)}\r\nConnection: close\r\n\r\n" + responseBody);
-            try
-            {
-                await stream.WriteAsync(responseBytes, connectionTimeout.Token).ConfigureAwait(false);
-                await stream.FlushAsync(connectionTimeout.Token).ConfigureAwait(false);
-            }
-            catch (IOException) { }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+            await WriteCallbackResponseAsync(stream, error, connectionTimeout.Token, cancellationToken).ConfigureAwait(false);
 
             if (!isCallback) continue;
             if (error is not null) throw new InvalidOperationException(error);
             return code;
+        }
+    }
+
+    private static bool IsCallbackRequest(string method, string path, string? host, int port)
+        => method == "GET" && path == "/oauth2callback"
+            && (string.Equals(host, $"127.0.0.1:{port}", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(host, $"localhost:{port}", StringComparison.OrdinalIgnoreCase));
+
+    private static async Task WriteCallbackResponseAsync(Stream stream, string? error,
+        CancellationToken connectionToken, CancellationToken cancellationToken)
+    {
+        var message = error is null ? "Authorization response received. Return to Numeris to finish." : "Authorization did not complete. Return to Numeris to try again.";
+        var responseBody = $"<html><body style='font-family:sans-serif;text-align:center;padding-top:80px'><h1>Numeris</h1><p>{message}</p></body></html>";
+        var status = error is null ? "200 OK" : "400 Bad Request";
+        var responseBytes = Encoding.UTF8.GetBytes(
+            $"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n" +
+            $"Content-Length: {Encoding.UTF8.GetByteCount(responseBody)}\r\nConnection: close\r\n\r\n" + responseBody);
+        try
+        {
+            await stream.WriteAsync(responseBytes, connectionToken).ConfigureAwait(false);
+            await stream.FlushAsync(connectionToken).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // A browser that closed the connection does not invalidate the received callback.
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The per-connection response timeout does not cancel the overall authorization.
         }
     }
 

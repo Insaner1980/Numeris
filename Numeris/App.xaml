@@ -11,12 +11,20 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <ResourceDictionary Source="ms-appx:///Themes/Tokens.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <converters:NumberConverter x:Key="NumberConverter" />
             <converters:PercentConverter x:Key="PercentConverter" />
             <converters:OneDecimalConverter x:Key="OneDecimalConverter" />
             <converters:IsoDateTimeDisplayConverter x:Key="IsoDateTimeDisplayConverter" />
+            <converters:RelativeTimeConverter x:Key="RelativeTimeConverter" />
             <converters:StatusTextConverter x:Key="StatusTextConverter" />
-            <converters:EmptyFallbackConverter x:Key="EmptyFallbackConverter" />
             <converters:MillisecondsConverter x:Key="MillisecondsConverter" />
+            <converters:UrlPathConverter x:Key="UrlPathConverter" />
+            <converters:UrlWithoutSchemeConverter x:Key="UrlWithoutSchemeConverter" />
+            <converters:ShortIdConverter x:Key="ShortIdConverter" />
+            <converters:MetricLabelConverter x:Key="MetricLabelConverter" />
+            <converters:DeviceLabelConverter x:Key="DeviceLabelConverter" />
+            <converters:HumanizeConverter x:Key="HumanizeConverter" />
+            <converters:BingMethodLabelConverter x:Key="BingMethodLabelConverter" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

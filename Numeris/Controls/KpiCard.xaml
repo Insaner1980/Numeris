@@ -6,43 +6,27 @@
     xmlns:controls="using:Numeris.Controls">
 
     <Grid x:Name="MetricContent"
-          Style="{StaticResource KpiCardSurfaceStyle}">
+          Style="{StaticResource KpiCardSurfaceStyle}"
+          RowSpacing="{StaticResource Space1}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0"
-                   Text="{x:Bind Label, Mode=OneWay}"
-                   Style="{ThemeResource CaptionTextBlockStyle}"
-                   FontFamily="{StaticResource NumerisFontFamily}"
-                   FontSize="13"
-                   Foreground="{StaticResource NumerisTextTertiaryBrush}"
-                   TextTrimming="CharacterEllipsis"
-                   MaxLines="1" />
-
-        <Grid Grid.Row="1"
-              ColumnSpacing="{StaticResource Space2}"
-              Margin="0,6,0,0">
+        <Grid Grid.Row="0" ColumnSpacing="{StaticResource Space2}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-
             <TextBlock Grid.Column="0"
-                       Text="{x:Bind Value, Mode=OneWay}"
-                       Style="{ThemeResource SubtitleTextBlockStyle}"
-                       FontFamily="{StaticResource NumerisFontFamily}"
-                       FontSize="28"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource NumerisTextPrimaryBrush}"
-                       TextTrimming="CharacterEllipsis"
-                       MaxLines="1"
+                       Text="{x:Bind Label, Mode=OneWay}"
+                       Style="{StaticResource KpiLabelTextStyle}"
                        VerticalAlignment="Center" />
-
             <controls:DeltaBadge Grid.Column="1"
                                  Value="{x:Bind ChangeValue, Mode=OneWay}"
+                                 Invert="{x:Bind InvertChange, Mode=OneWay}"
                                  Suffix="%"
                                  ShowSign="True"
                                  Visibility="{x:Bind ShowChange, Mode=OneWay}"
@@ -51,13 +35,20 @@
                                  VerticalAlignment="Center" />
         </Grid>
 
+        <TextBlock Grid.Row="1"
+                   Text="{x:Bind Value, Mode=OneWay}"
+                   Style="{StaticResource KpiValueTextStyle}"
+                   Foreground="{x:Bind ValueBrush, Mode=OneWay}"
+                   Margin="0,4,0,0" />
+
         <TextBlock Grid.Row="2"
                    Text="{x:Bind Detail, Mode=OneWay}"
-                   Style="{ThemeResource CaptionTextBlockStyle}"
-                   FontFamily="{StaticResource NumerisFontFamily}"
-                   FontSize="12"
-                   Foreground="{StaticResource NumerisTextTertiaryBrush}"
-                   TextTrimming="CharacterEllipsis"
-                   Margin="0,4,0,0" />
+                   Style="{StaticResource MetaTextStyle}"
+                   Visibility="{x:Bind DetailVisibility, Mode=OneWay}" />
+
+        <controls:Sparkline Grid.Row="3"
+                            Values="{x:Bind Trend, Mode=OneWay}"
+                            VerticalAlignment="Bottom"
+                            Margin="0,8,0,0" />
     </Grid>
 </UserControl>

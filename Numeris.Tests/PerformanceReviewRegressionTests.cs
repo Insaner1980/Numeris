@@ -362,7 +362,7 @@ internal static partial class PerformanceReviewRegressionTests
         var sc = new SearchConsoleRepository(database);
         var bing = new BingRepository(database);
         var sitemap = new SitemapRepository(database);
-        return new DashboardViewModel(CreateShell(), new SummaryRepository(database), cf, sc, bing, sitemap,
+        return new DashboardViewModel(CreateShell(), new SummaryRepository(database), cf, sitemap, new HealthRepository(database), new PortfolioRepository(database),
             new InsightMetricsRepository(database),
             new CloudflareSyncService(new CloudflareGraphqlClient(), cf, vault, connections),
             new SearchConsoleSyncService(new SearchConsoleClient(), new GoogleOAuthClient(), sc, sitemap, vault, connections),

@@ -4,6 +4,7 @@ using LiveChartsCore.SkiaSharpView.WinUI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Numeris.Models;
 using Numeris.Themes;
 using Numeris.ViewModels;
 
@@ -12,15 +13,17 @@ namespace Numeris.Views;
 public sealed partial class DashboardPage : Page
 {
     public DashboardViewModel ViewModel { get; }
+    public PageDetailViewModel PageDetail { get; }
     public ShellViewModel Shell { get; }
 
     private CartesianChart? _trafficChart;
-    private CartesianChart? _searchChart;
+    private CartesianChart? _pageChart;
     private bool _wiringUi;
 
     public DashboardPage()
     {
         ViewModel = App.Services.GetRequiredService<DashboardViewModel>();
+        PageDetail = App.Services.GetRequiredService<PageDetailViewModel>();
         Shell = App.Services.GetRequiredService<ShellViewModel>();
         InitializeComponent();
         Loaded += OnLoaded;
@@ -29,8 +32,8 @@ public sealed partial class DashboardPage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        BuildBarChart(ref _trafficChart, TrafficChartHost);
-        BuildChart(ref _searchChart, SearchChartHost);
+        _trafficChart ??= ChartTheme.AttachChart(TrafficChartHost, bars: false);
+        _pageChart ??= ChartTheme.AttachChart(PageChartHost, bars: false);
 
         await Shell.RefreshAvailableDomainsAsync();
         if (!IsLoaded) return;
@@ -41,15 +44,20 @@ public sealed partial class DashboardPage : Page
         _wiringUi = false;
 
         ViewModel.PropertyChanged += OnViewModelChanged;
+        PageDetail.PropertyChanged += OnPageDetailChanged;
+        Shell.PropertyChanged += OnShellChanged;
         await ViewModel.LoadAsync();
         if (!IsLoaded) return;
-        ApplyChartData();
+        ApplyTrafficChart();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         ViewModel.PropertyChanged -= OnViewModelChanged;
+        PageDetail.PropertyChanged -= OnPageDetailChanged;
+        Shell.PropertyChanged -= OnShellChanged;
         ViewModel.Dispose();
+        PageDetail.Dispose();
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -59,43 +67,34 @@ public sealed partial class DashboardPage : Page
             case nameof(DashboardViewModel.TrafficSeries):
             case nameof(DashboardViewModel.TrafficXAxes):
             case nameof(DashboardViewModel.TrafficYAxes):
-            case nameof(DashboardViewModel.SearchSeries):
-            case nameof(DashboardViewModel.SearchXAxes):
-            case nameof(DashboardViewModel.SearchYAxes):
-                ApplyChartData();
+                ApplyTrafficChart();
                 break;
         }
     }
 
-    private static void BuildChart(ref CartesianChart? chart, Border host)
+    private void OnPageDetailChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateChartSurface(chart);
-    }
-
-    private static void BuildBarChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateBarChartSurface(chart);
-    }
-
-    private void ApplyChartData()
-    {
-        if (_trafficChart is not null)
+        switch (e.PropertyName)
         {
-            _trafficChart.Series = ViewModel.TrafficSeries;
-            _trafficChart.XAxes = ViewModel.TrafficXAxes;
-            _trafficChart.YAxes = ViewModel.TrafficYAxes;
-        }
-        if (_searchChart is not null)
-        {
-            _searchChart.Series = ViewModel.SearchSeries;
-            _searchChart.XAxes = ViewModel.SearchXAxes;
-            _searchChart.YAxes = ViewModel.SearchYAxes;
+            case nameof(PageDetailViewModel.TrafficSeries):
+            case nameof(PageDetailViewModel.TrafficXAxes):
+            case nameof(PageDetailViewModel.TrafficYAxes):
+                ChartTheme.ApplyData(_pageChart, PageDetail.TrafficSeries, PageDetail.TrafficXAxes, PageDetail.TrafficYAxes, "No page views or clicks in this period");
+                break;
         }
     }
+
+    // Sites-taulukon rivi vaihtaa valitun sivuston, joten domain-valitsin seuraa shellin tilaa.
+    private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ShellViewModel.SelectedDomain) || Equals(DomainCombo.SelectedItem, Shell.SelectedDomain)) return;
+        _wiringUi = true;
+        DomainCombo.SelectedItem = Shell.SelectedDomain;
+        _wiringUi = false;
+    }
+
+    private void ApplyTrafficChart()
+        => ChartTheme.ApplyData(_trafficChart, ViewModel.TrafficSeries, ViewModel.TrafficXAxes, ViewModel.TrafficYAxes);
 
     private void DomainCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -116,4 +115,31 @@ public sealed partial class DashboardPage : Page
     {
         await ViewModel.RefreshAsync();
     }
+
+    private void AttentionList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is InsightCard card) Shell.NavigateTo(card.Target.Page, card.Target.Tab);
+    }
+
+    private void SitesList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is SiteSummaryRow site && ViewModel.CanRefresh) ViewModel.ToggleSite(site.Domain);
+    }
+
+    private async void TopPagesList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is PortfolioPageRow page) await PageDetail.OpenAsync(page.Domain, page.Path);
+    }
+
+    private async void OpenPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Uri.TryCreate(PageDetail.PageUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+        {
+            await Windows.System.Launcher.LaunchUriAsync(uri);
+        }
+    }
+
+    private void OpenSourcesButton_Click(object sender, RoutedEventArgs e) => Shell.NavigateTo("sources", "");
+
+    private void ClosePanelButton_Click(object sender, RoutedEventArgs e) => PageDetail.Close();
 }

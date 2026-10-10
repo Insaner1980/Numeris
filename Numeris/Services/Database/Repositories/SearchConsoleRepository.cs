@@ -317,6 +317,31 @@ public sealed class SearchConsoleRepository
         return records;
     }
 
+    /// <summary>Viimeisimmän tallennetun jakson sivu + hakusana -rivit; kutsuja suodattaa sivun polulla.</summary>
+    public Task<PageQueriesData> GetLatestPageQueriesAsync(string siteUrl)
+        => _db.ReadAsync(connection =>
+        {
+            var period = connection.QueryFirstOrDefault<(string? Start, string? End)>(
+                """
+                SELECT period_start AS Start, period_end AS End
+                FROM search_page_queries
+                WHERE site_url = @siteUrl
+                ORDER BY period_end DESC, period_start DESC
+                LIMIT 1
+                """, new { siteUrl });
+            if (period.End is null) return new PageQueriesData();
+
+            var rows = connection.Query<PageQueryRow>(
+                """
+                SELECT page AS Page, query AS Query, clicks AS Clicks, impressions AS Impressions,
+                       ctr AS Ctr, position AS Position
+                FROM search_page_queries
+                WHERE site_url = @siteUrl AND period_start = @start AND period_end = @end
+                ORDER BY clicks DESC, impressions DESC
+                """, new { siteUrl, start = period.Start, end = period.End }).AsList();
+            return new PageQueriesData { PeriodStart = period.Start ?? "", PeriodEnd = period.End, Rows = rows };
+        });
+
     public async Task<long> ReplacePageQueryRowsAsync(
         string siteUrl,
         string periodStart,

@@ -179,15 +179,7 @@ public sealed class PerformanceSyncService
                 {
                     result.PageSpeedErrors++;
                 }
-                catch (PageSpeedRunException)
-                {
-                    result.PageSpeedErrors++;
-                }
-                catch (HttpRequestException)
-                {
-                    result.PageSpeedErrors++;
-                }
-                catch (TaskCanceledException)
+                catch (Exception ex) when (ex is PageSpeedRunException or HttpRequestException or TaskCanceledException)
                 {
                     result.PageSpeedErrors++;
                 }

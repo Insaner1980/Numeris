@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Numeris"
     xmlns:views="using:Numeris.Views"
+    xmlns:controls="using:Numeris.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
@@ -111,8 +112,33 @@
               Height="{StaticResource AppTitleBarHeight}"
               Padding="{StaticResource AppTitleBarPadding}"
               Background="Transparent">
-            <TextBlock Text="Numeris"
-                       Style="{StaticResource AppTitleTextBlockStyle}" />
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}" VerticalAlignment="Center">
+                <controls:NumerisLogo Width="{StaticResource AppTitleLogoSize}" Height="{StaticResource AppTitleLogoSize}" />
+                <TextBlock Text="Numeris"
+                           Style="{StaticResource AppTitleTextBlockStyle}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Käynnistysruutu: näkyy, kunnes tietokanta ja legacy-tuonti ovat valmiit ja ensimmäinen sivu avautuu. -->
+        <Grid x:Name="StartupSplash"
+              Loaded="StartupSplash_Loaded"
+              Grid.Row="1"
+              Background="{StaticResource AppBackgroundBrush}"
+              AutomationProperties.Name="Starting Numeris">
+            <StackPanel x:Name="SplashContent"
+                        Opacity="0"
+                        Spacing="{StaticResource Space6}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Margin="0,0,0,48">
+                <controls:NumerisLogo x:Name="SplashLogo"
+                                      Width="{StaticResource SplashLogoSize}"
+                                      Height="{StaticResource SplashLogoSize}"
+                                      IsAnimating="True" />
+                <TextBlock Text="Numeris"
+                           Style="{StaticResource PageTitleTextBlockStyle}"
+                           HorizontalAlignment="Center" />
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>

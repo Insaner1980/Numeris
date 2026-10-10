@@ -168,6 +168,36 @@ internal static class DailyBreakdownRegressionTests
         }
     }
 
+    public static void ReadsZeroAndNonzeroBingCtrTogether()
+    {
+        using var database = CreateDatabase();
+        database.WriteAsync(connection => connection.Execute("""
+            INSERT INTO bing_rank_traffic (site_url,date,clicks,impressions,raw_json,fetched_at) VALUES
+              ('https://test.example/','2026-10-01',0,0,'{}','now'),
+              ('https://test.example/','2026-10-02',0,5,'{}','now'),
+              ('https://test.example/','2026-10-03',1,4,'{}','now');
+            INSERT INTO bing_query_stats (site_url,query,date,clicks,impressions,avg_click_position,avg_impression_position,raw_json,fetched_at) VALUES
+              ('https://test.example/','empty','2026-10-01',0,0,NULL,NULL,'{}','now'),
+              ('https://test.example/','seen','2026-10-02',0,5,NULL,3.5,'{}','now');
+            INSERT INTO bing_page_stats (site_url,page_url,date,clicks,impressions,raw_json,fetched_at) VALUES
+              ('https://test.example/','https://test.example/a','2026-10-01',0,0,'{}','now'),
+              ('https://test.example/','https://test.example/b','2026-10-02',0,5,'{}','now');
+            """)).GetAwaiter().GetResult();
+        var repository = new BingRepository(database);
+        foreach (var site in new[] { "all", "https://test.example/" })
+        {
+            // Nollanäyttöjen päivä palautti ennen INTEGER-nollan ja muut päivät REAL-arvon, mikä kaatoi Dapper-mappauksen.
+            var traffic = repository.GetTrafficDailyAsync(site, "2026-10-01", "2026-10-03").GetAwaiter().GetResult();
+            var queries = repository.GetQueriesAsync(site, "2026-10-01", "2026-10-03", "impressions", 10).GetAwaiter().GetResult();
+            var pages = repository.GetPagesAsync(site, "2026-10-01", "2026-10-03", 10).GetAwaiter().GetResult();
+            Require(traffic.Count == 3 && traffic[0].Ctr == 0 && traffic[1].Ctr == 0 && traffic[2].Ctr == 0.25,
+                "Bing daily CTR must map zero-impression and measured days in the same result");
+            Require(queries.Count == 2 && queries.Single(row => row.Query == "seen").AvgImpressionPosition == 3.5,
+                "Bing query rows must map zero and fractional metrics together");
+            Require(pages.Count == 2, "Bing page rows must map zero and measured CTR together");
+        }
+    }
+
     public static void ReadsZeroAndNonzeroSearchMetricsTogether()
     {
         using var database = CreateDatabase();

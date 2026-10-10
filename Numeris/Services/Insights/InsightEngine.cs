@@ -11,6 +11,17 @@ public static class InsightEngine
     private const string GoogleNextStep = "Open Google Search and review Queries, Pages, and Indexing.";
     private const string CloudflareNextStep = "Open Cloudflare and review Traffic, Cache, or Status Codes.";
 
+    // Huomiolistan rivi vie suoraan siihen näkymään, jossa havainnon data on.
+    private static readonly InsightTarget SourcesTarget = new("sources", "", "Sources");
+    private static readonly InsightTarget GoogleQueriesTarget = new("search", "queries", "Google Search, Queries");
+    private static readonly InsightTarget GooglePagesTarget = new("search", "pages", "Google Search, Pages");
+    private static readonly InsightTarget GoogleIndexingTarget = new("search", "indexing", "Google Search, Indexing");
+    private static readonly InsightTarget PageSpeedTarget = new("performance", "pagespeed", "Performance, PageSpeed");
+    private static readonly InsightTarget StatusCodesTarget = new("cloudflare", "status", "Cloudflare, Status codes");
+    private static readonly InsightTarget CacheTarget = new("cloudflare", "cache", "Cloudflare, Cache");
+    private static readonly InsightTarget SecurityTarget = new("cloudflare", "security", "Cloudflare, Security");
+    private static readonly InsightTarget BingQueriesTarget = new("bing", "queries", "Bing, Queries");
+
     private const int MaxInsightRows = 4;
     private const double FlatTrafficTolerance = 0.05;
     private const double GoogleImpressionIncreaseThreshold = 0.25;
@@ -72,10 +83,21 @@ public static class InsightEngine
         return new InsightCard(
             "Some data may be out of date",
             "One or more connected sources have not synced recently, so the insights may not reflect the latest traffic.",
-            $"{metrics.Freshness.MissingLastSyncSources} connected sources have no sync time and {metrics.Freshness.StaleSources} last synced more than 48 hours ago.",
+            FreshnessDetail(metrics.Freshness),
             "Open Sources and check connected source status.",
             InsightSeverity.Warning,
-            10);
+            10,
+            SourcesTarget);
+    }
+
+    /// <summary>Kertoo vain ne lähdemäärät, jotka eivät ole nollia, jotta rivi ei ala "0 sources" -lauseella.</summary>
+    private static string FreshnessDetail(SourceFreshnessSummary freshness)
+    {
+        static string Sources(int count) => count == 1 ? "1 connected source" : $"{count.ToString(CultureInfo.InvariantCulture)} connected sources";
+        var parts = new List<string>();
+        if (freshness.MissingLastSyncSources > 0) parts.Add($"{Sources(freshness.MissingLastSyncSources)} never synced");
+        if (freshness.StaleSources > 0) parts.Add($"{Sources(freshness.StaleSources)} last synced more than 48 hours ago");
+        return string.Join(", and ", parts) + ".";
     }
 
     private static InsightCard? GoogleVisibilityWithoutClicks(InsightMetrics metrics)
@@ -95,7 +117,8 @@ public static class InsightEngine
             $"Google impressions increased by {PositiveRatio(metrics.GoogleImpressions)}, while clicks changed by {ChangedRatio(metrics.GoogleClicks)}.",
             GoogleNextStep,
             InsightSeverity.Warning,
-            40);
+            40,
+            GoogleQueriesTarget);
     }
 
     private static InsightCard? DecliningPage(InsightMetrics metrics)
@@ -120,7 +143,8 @@ public static class InsightEngine
             $"{ShortPage(page.Page)} changed from {page.PreviousClicks.ToString(CultureInfo.InvariantCulture)} to {page.CurrentClicks.ToString(CultureInfo.InvariantCulture)} Google clicks.",
             GoogleNextStep,
             InsightSeverity.Warning,
-            45);
+            45,
+            GooglePagesTarget);
     }
 
     private static InsightCard? NewSearchQueries(InsightMetrics metrics)
@@ -136,7 +160,8 @@ public static class InsightEngine
             $"{metrics.NewSearchQueryCount.ToString(CultureInfo.InvariantCulture)} new queries brought Google clicks in this period.",
             GoogleNextStep,
             InsightSeverity.Info,
-            120);
+            120,
+            GoogleQueriesTarget);
     }
 
     private static InsightCard? MobileDemandRisk(InsightMetrics metrics)
@@ -158,7 +183,8 @@ public static class InsightEngine
             $"Mobile impressions changed by {ChangedRatio(metrics.GoogleMobileImpressions)}, mobile clicks changed by {ChangedRatio(metrics.GoogleMobileClicks)}, and mobile score is {Score(metrics.PageSpeedMobileScore.Current)}.",
             "Open Performance and review PageSpeed and Core Web Vitals.",
             InsightSeverity.Warning,
-            50);
+            50,
+            PageSpeedTarget);
     }
 
     private static InsightCard? IndexingIssue(InsightMetrics metrics)
@@ -181,7 +207,8 @@ public static class InsightEngine
             $"{indexing.IndexedUrls.ToString(CultureInfo.InvariantCulture)} of {indexing.InspectedUrls.ToString(CultureInfo.InvariantCulture)} inspected sitemap URLs are indexed.",
             GoogleNextStep,
             InsightSeverity.Warning,
-            25);
+            25,
+            GoogleIndexingTarget);
     }
 
     private static InsightCard? IndexingDataMissing(InsightMetrics metrics)
@@ -198,7 +225,8 @@ public static class InsightEngine
             $"{indexing.ActiveSitemapUrls.ToString(CultureInfo.InvariantCulture)} active sitemap URLs have no inspection result yet.",
             GoogleNextStep,
             InsightSeverity.Info,
-            90);
+            90,
+            GoogleIndexingTarget);
     }
 
     private static InsightCard? HttpErrors(InsightMetrics metrics)
@@ -209,16 +237,19 @@ public static class InsightEngine
             return null;
         }
 
-        if (status.ServerErrorShare >= ServerErrorShareThreshold
-            || status.ServerErrorResponses >= ServerErrorCountThreshold)
+        // Muutama 5xx kuuluu viiden sivuston normaaliin taustakohinaan. Critical vaatii sekä määrän että osuuden,
+        // pelkkä määrä jää varoitukseksi, jotta punainen hälytys erottuu oikeasta katkoksesta.
+        if (status.ServerErrorResponses >= ServerErrorCountThreshold)
         {
+            var critical = status.ServerErrorShare >= ServerErrorShareThreshold;
             return new InsightCard(
                 "Some visitors may be hitting errors",
                 "Cloudflare recorded HTTP error responses during this period.",
-                $"Server error responses were {Percent(status.ServerErrorShare)} of Cloudflare requests.",
+                $"{Number(status.ServerErrorResponses)} server error responses, {Percent(status.ServerErrorShare)} of Cloudflare requests.",
                 CloudflareNextStep,
-                InsightSeverity.Critical,
-                5);
+                critical ? InsightSeverity.Critical : InsightSeverity.Warning,
+                critical ? 5 : 30,
+                StatusCodesTarget);
         }
 
         if (status.ClientErrorShare >= ClientErrorShareThreshold)
@@ -229,7 +260,8 @@ public static class InsightEngine
                 $"Client error responses were {Percent(status.ClientErrorShare)} of Cloudflare requests.",
                 CloudflareNextStep,
                 InsightSeverity.Warning,
-                55);
+                55,
+                StatusCodesTarget);
         }
 
         return null;
@@ -249,7 +281,8 @@ public static class InsightEngine
             $"Bing recorded {Number(metrics.BingImpressions.Current)} impressions and {Number(metrics.BingClicks.Current)} clicks.",
             "Open Bing and review Queries, Pages, and Crawl.",
             InsightSeverity.Info,
-            130);
+            130,
+            BingQueriesTarget);
     }
 
     private static InsightCard? CacheEfficiency(InsightMetrics metrics)
@@ -267,7 +300,8 @@ public static class InsightEngine
             $"Cache hit ratio changed by {ChangedRatio(metrics.CloudflareCacheHitRatio)} and is now {Percent(metrics.CloudflareCacheHitRatio.Current)}.",
             CloudflareNextStep,
             InsightSeverity.Warning,
-            70);
+            70,
+            CacheTarget);
     }
 
     private static InsightCard? ThreatSpike(InsightMetrics metrics)
@@ -285,7 +319,8 @@ public static class InsightEngine
             $"Cloudflare threat events changed from {Number(metrics.CloudflareThreats.Previous)} to {Number(metrics.CloudflareThreats.Current)}.",
             CloudflareNextStep,
             InsightSeverity.Warning,
-            20);
+            20,
+            SecurityTarget);
     }
 
     private static bool HasAnyData(InsightMetrics metrics)

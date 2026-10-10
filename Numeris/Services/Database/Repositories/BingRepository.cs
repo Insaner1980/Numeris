@@ -34,7 +34,7 @@ public sealed class BingRepository
                   SELECT date AS Date,
                          COALESCE(SUM(clicks), 0) AS Clicks,
                          COALESCE(SUM(impressions), 0) AS Impressions,
-                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0 END AS Ctr
+                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0.0 END AS Ctr
                   FROM bing_rank_traffic
                   WHERE date >= @start AND date <= @end
                   GROUP BY date
@@ -44,7 +44,7 @@ public sealed class BingRepository
                   SELECT date AS Date,
                          COALESCE(SUM(clicks), 0) AS Clicks,
                          COALESCE(SUM(impressions), 0) AS Impressions,
-                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0 END AS Ctr
+                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0.0 END AS Ctr
                   FROM bing_rank_traffic
                   WHERE site_url LIKE @normalizedSiteUrl || '%' AND date >= @start AND date <= @end
                   GROUP BY date
@@ -68,9 +68,9 @@ public sealed class BingRepository
                    SELECT query AS Query,
                           COALESCE(SUM(clicks), 0) AS Clicks,
                           COALESCE(SUM(impressions), 0) AS Impressions,
-                          CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0 END AS Ctr,
-                          COALESCE(SUM(avg_click_position * clicks) / NULLIF(SUM(CASE WHEN avg_click_position IS NOT NULL THEN clicks END), 0), 0) AS AvgClickPosition,
-                          COALESCE(SUM(avg_impression_position * impressions) / NULLIF(SUM(CASE WHEN avg_impression_position IS NOT NULL THEN impressions END), 0), 0) AS AvgImpressionPosition
+                          CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0.0 END AS Ctr,
+                          COALESCE(SUM(avg_click_position * clicks) / NULLIF(SUM(CASE WHEN avg_click_position IS NOT NULL THEN clicks END), 0), 0.0) AS AvgClickPosition,
+                          COALESCE(SUM(avg_impression_position * impressions) / NULLIF(SUM(CASE WHEN avg_impression_position IS NOT NULL THEN impressions END), 0), 0.0) AS AvgImpressionPosition
                    FROM bing_query_stats
                    WHERE date >= @start AND date <= @end
                    GROUP BY query
@@ -81,9 +81,9 @@ public sealed class BingRepository
                    SELECT query AS Query,
                           COALESCE(SUM(clicks), 0) AS Clicks,
                           COALESCE(SUM(impressions), 0) AS Impressions,
-                          CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0 END AS Ctr,
-                          COALESCE(SUM(avg_click_position * clicks) / NULLIF(SUM(CASE WHEN avg_click_position IS NOT NULL THEN clicks END), 0), 0) AS AvgClickPosition,
-                          COALESCE(SUM(avg_impression_position * impressions) / NULLIF(SUM(CASE WHEN avg_impression_position IS NOT NULL THEN impressions END), 0), 0) AS AvgImpressionPosition
+                          CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0.0 END AS Ctr,
+                          COALESCE(SUM(avg_click_position * clicks) / NULLIF(SUM(CASE WHEN avg_click_position IS NOT NULL THEN clicks END), 0), 0.0) AS AvgClickPosition,
+                          COALESCE(SUM(avg_impression_position * impressions) / NULLIF(SUM(CASE WHEN avg_impression_position IS NOT NULL THEN impressions END), 0), 0.0) AS AvgImpressionPosition
                    FROM bing_query_stats
                    WHERE site_url LIKE @normalizedSiteUrl || '%' AND date >= @start AND date <= @end
                    GROUP BY query
@@ -101,7 +101,7 @@ public sealed class BingRepository
                   SELECT page_url AS PageUrl,
                          COALESCE(SUM(clicks), 0) AS Clicks,
                          COALESCE(SUM(impressions), 0) AS Impressions,
-                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0 END AS Ctr
+                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0.0 END AS Ctr
                   FROM bing_page_stats
                   WHERE date >= @start AND date <= @end
                   GROUP BY page_url
@@ -112,7 +112,7 @@ public sealed class BingRepository
                   SELECT page_url AS PageUrl,
                          COALESCE(SUM(clicks), 0) AS Clicks,
                          COALESCE(SUM(impressions), 0) AS Impressions,
-                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0 END AS Ctr
+                         CASE WHEN COALESCE(SUM(impressions), 0) > 0 THEN CAST(SUM(clicks) AS REAL) / SUM(impressions) ELSE 0.0 END AS Ctr
                   FROM bing_page_stats
                   WHERE site_url LIKE @normalizedSiteUrl || '%' AND date >= @start AND date <= @end
                   GROUP BY page_url

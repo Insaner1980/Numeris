@@ -10,6 +10,8 @@ using Numeris.Services.Migration;
 
 internal static class LegacyImportRegressionTests
 {
+    private static readonly string[] ImportMethods = ["ImportWebAnalyticsAsync", "ImportCloudflareAsync"];
+
     public static void SkipsIncompatibleLegacySchemas()
     {
         WithSource("CREATE TABLE sentinel (value INTEGER); INSERT INTO sentinel VALUES (7);", path =>
@@ -100,7 +102,7 @@ internal static class LegacyImportRegressionTests
             var migration = new LegacyDataMigrationService(database, vault);
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                foreach (var method in new[] { "ImportWebAnalyticsAsync", "ImportCloudflareAsync" })
+                foreach (var method in ImportMethods)
                 {
                     var import = typeof(LegacyDataMigrationService).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic,
                         null, new[] { typeof(string) }, null)!;
