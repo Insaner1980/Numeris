@@ -51,10 +51,51 @@ try
                 VALUES ('example.com','https://example.com/guide/','2026-10-01','2026-10-10');
             INSERT INTO uptime_checks (domain,checked_at,status,status_code,response_ms,error_message)
                 VALUES ('example.com','2026-10-10T12:00:00','up',200,150,'SECRET_SENTINEL');
+            INSERT INTO bing_query_stats VALUES ('https://queryonly.example/','query','2026-10-10',1,2,NULL,NULL,'{}','2026-10-11');
+            INSERT INTO bing_page_stats VALUES ('https://pageonly.example/','https://pageonly.example/','2026-10-10',1,2,'{}','2026-10-11');
+            INSERT INTO web_analytics_pages (domain,date,path,page_views) VALUES ('analyticsonly.example','2026-10-10','/',1);
+            INSERT INTO pagespeed_audits (url,strategy,analysis_utc,audit_id) VALUES ('https://auditonly.example/','mobile','2026-10-10','lcp');
+            INSERT INTO bing_rank_traffic VALUES
+                ('https://ports.example/','2026-10-10',1,2,'{}','2026-10-11'),
+                ('https://ports.example:443/','2026-10-10',1,2,'{}','2026-10-11'),
+                ('https://user:SECRET_SENTINEL@ports.example:8443/?token=SECRET_SENTINEL#fragment','2026-10-10',1,2,'{}','2026-10-11');
             """);
     }
     var originalHash = SHA256.HashData(File.ReadAllBytes(databasePath));
     var store = new NumerisReader(databasePath);
+    Check("site discovery includes orphan rows from every exposed report table", () =>
+    {
+        var sites = Json(store.ListSites()).GetProperty("sites").EnumerateArray()
+            .Select(row => row.GetProperty("domain").GetString()).ToHashSet();
+        foreach (var domain in new[] { "queryonly.example", "pageonly.example", "analyticsonly.example", "auditonly.example" })
+            Assert(sites.Contains(domain), "Missing report-only site: " + domain);
+    });
+    Check("source sites retain non-default ports without credentials or URL suffixes", () =>
+    {
+        var report = Json(store.ReadReport(ReportKind.BingDaily, "ports.example", "2026-10-10", "2026-10-10"));
+        var sites = report.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("source_site").GetString()).ToArray();
+        Assert(sites.Count(site => site == "https://ports.example/") == 2, "Default ports should stay implicit.");
+        Assert(sites.Contains("https://ports.example:8443/"), "Non-default port was lost.");
+        Assert(report.GetProperty("dailyCoverage").EnumerateArray().Any(row => row.GetProperty("site").GetString() == "https://ports.example:8443/"), "Coverage lost the port.");
+        Assert(!report.GetRawText().Contains("SECRET_SENTINEL"), "Source site leaked credentials.");
+    });
+    Check("indexed single-site reads match all-site rows and preserve empty and page filters", () =>
+    {
+        foreach (var kind in Enum.GetValues<ReportKind>())
+        {
+            var all = Json(store.ReadReport(kind, "all", "2026-10-08", "2026-10-10"));
+            var expected = all.GetProperty("rows").EnumerateArray()
+                .Where(row => row.GetProperty("domain").GetString() == "example.com").Select(row => row.GetRawText()).ToArray();
+            var actual = Report(store, kind).GetProperty("rows").EnumerateArray().Select(row => row.GetRawText()).ToArray();
+            Assert(actual.SequenceEqual(expected), "Single-site rows differ for " + kind);
+            var empty = Json(store.ReadReport(kind, "absent.example", "2026-10-08", "2026-10-10"));
+            Assert(empty.GetProperty("rows").GetArrayLength() == 0, "Absent site returned rows for " + kind);
+        }
+        var page = Json(store.ReadReport(ReportKind.BingPages, "example.com", "2026-10-08", "2026-10-10", "/guide"));
+        Assert(page.GetProperty("rows").GetArrayLength() == 1, "Indexed Bing page filter lost its match.");
+        var missing = Json(store.ReadReport(ReportKind.BingPages, "example.com", "2026-10-08", "2026-10-10", "/missing"));
+        Assert(missing.GetProperty("rows").GetArrayLength() == 0, "Indexed Bing page filter returned a different page.");
+    });
     Check("all report definitions match the actual application schema and exclude protected fields", () =>
     {
         foreach (var kind in Enum.GetValues<ReportKind>())

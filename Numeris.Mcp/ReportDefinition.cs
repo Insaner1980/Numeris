@@ -10,6 +10,7 @@ public enum ReportKind
 internal sealed record ReportDefinition(string Table, string Identity, string Date, string Columns,
     string Notes, string Filter = "1 = 1", string? Page = null, string? FetchedAt = "fetched_at", bool Daily = false)
 {
+    /// <summary>Resolves a report to fixed SQL expressions, allowed columns and interpretation notes.</summary>
     public static ReportDefinition For(ReportKind kind) => kind switch
     {
         ReportKind.CloudflareDaily => new("cloudflare_traffic", "domain", "date",

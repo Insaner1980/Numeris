@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Numeris.Helpers;
 
@@ -6,6 +7,7 @@ namespace Numeris.Mcp;
 
 public sealed class NumerisReader(string databasePath)
 {
+    /// <summary>Opens an existing schema-11 database without creation, migration, or write access.</summary>
     public SqliteConnection OpenReadOnly()
     {
         if (!File.Exists(databasePath)) throw new FileNotFoundException("Numeris database is missing.");
@@ -34,6 +36,7 @@ public sealed class NumerisReader(string databasePath)
         catch { connection.Dispose(); throw; }
     }
 
+    /// <summary>Lists normalized sites from registrations and all exposed report tables.</summary>
     public object ListSites(int limit = 100, int offset = 0)
     {
         ValidatePagination(limit, offset);
@@ -46,11 +49,15 @@ public sealed class NumerisReader(string databasePath)
                 SELECT domain AS site FROM cloudflare_traffic
                 UNION SELECT domain FROM web_analytics_sites
                 UNION SELECT domain FROM web_analytics_daily
+                UNION SELECT domain FROM web_analytics_pages
                 UNION SELECT site_url FROM search_console
                 UNION SELECT site_url FROM bing_sites
                 UNION SELECT site_url FROM bing_rank_traffic
+                UNION SELECT site_url FROM bing_query_stats
+                UNION SELECT site_url FROM bing_page_stats
                 UNION SELECT url FROM performance_urls
                 UNION SELECT url FROM pagespeed_runs
+                UNION SELECT url FROM pagespeed_audits
                 UNION SELECT target FROM crux_metric_points
                 UNION SELECT domain FROM sitemap_urls
                 UNION SELECT domain FROM uptime_checks
@@ -66,6 +73,7 @@ public sealed class NumerisReader(string databasePath)
             notes = "Sites found in stored analytics or non-secret registration tables, not a list of connected accounts. No connection settings were read." };
     }
 
+    /// <summary>Reads one bounded report page and its coverage in the same read transaction.</summary>
     public object ReadReport(ReportKind report, string domain, string startDate, string endDate,
         string? page = null, int limit = 100, int offset = 0)
     {
@@ -87,16 +95,25 @@ public sealed class NumerisReader(string databasePath)
         using var transaction = connection.BeginTransaction(deferred: true);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.Parameters.AddWithValue("@domain", normalizedDomain);
         command.Parameters.AddWithValue("@start", startDate);
         command.Parameters.AddWithValue("@end", endDate);
         command.Parameters.AddWithValue("@page", (object?)normalizedPage ?? DBNull.Value);
         command.Parameters.AddWithValue("@take", limit + 1);
         command.Parameters.AddWithValue("@offset", offset);
         // Identifiers and expressions come only from the closed report definitions, never user input.
+        var siteFilter = $"numeris_domain({definition.Identity}) IS NOT NULL";
+        if (normalizedDomain != "all")
+        {
+            // Resolve distinct stored identities once, then use their existing column indexes.
+            // No new SQLite function index is created in the application's read-only database.
+            command.CommandText = $"SELECT DISTINCT {definition.Identity} AS identity FROM {definition.Table}";
+            var identities = Rows(command).Select(row => row["identity"] as string)
+                .Where(identity => Domain(identity) == normalizedDomain).ToArray();
+            command.Parameters.AddWithValue("@sites", JsonSerializer.Serialize(identities));
+            siteFilter = $"{definition.Identity} IN (SELECT value FROM json_each(@sites))";
+        }
         var filter = $"{definition.Filter} AND {definition.Date} >= @start AND {definition.Date} <= @end "
-            + $"AND numeris_domain({definition.Identity}) IS NOT NULL "
-            + $"AND (@domain = 'all' OR numeris_domain({definition.Identity}) = @domain)"
+            + $"AND {siteFilter}"
             + (definition.Page is null ? "" : $" AND (@page IS NULL OR numeris_page({definition.Page}) = @page)");
         var fetchedAt = definition.FetchedAt ?? "NULL";
         command.CommandText = $"SELECT COUNT(*) AS matching_rows, MIN({definition.Date}) AS first_date, "
@@ -128,6 +145,7 @@ public sealed class NumerisReader(string databasePath)
         };
     }
 
+    /// <summary>Materializes a query while retaining SQLite nulls as missing values.</summary>
     private static List<Dictionary<string, object?>> Rows(SqliteCommand command)
     {
         using var reader = command.ExecuteReader();
@@ -142,11 +160,13 @@ public sealed class NumerisReader(string databasePath)
         return rows;
     }
 
+    /// <summary>Bounds page size and keeps continuation offsets within the integer range.</summary>
     private static void ValidatePagination(int limit, int offset)
     {
         if (limit is < 1 or > 500 || offset < 0 || offset > int.MaxValue - 500) throw new ArgumentException("Invalid pagination.");
     }
 
+    /// <summary>Normalizes stored domains and property URLs, including legacy sc-domain properties.</summary>
     private static string? Domain(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
@@ -154,15 +174,19 @@ public sealed class NumerisReader(string databasePath)
         catch (ArgumentException) { return null; }
     }
 
+    /// <summary>Uses the application's page identity without URL queries or fragments.</summary>
     private static string? Page(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : SiteIdentity.PagePath(value);
 
+    /// <summary>Preserves a property's scheme, non-default port and path while omitting credentials.</summary>
     private static string? Site(string? value)
     {
         var domain = Domain(value);
         if (domain is null) return null;
         if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-            return uri.Scheme + "://" + domain + SiteIdentity.PagePath(uri.AbsolutePath);
+            return uri.Scheme + "://" + domain
+                + (uri.IsDefaultPort ? "" : ":" + uri.Port.ToString(CultureInfo.InvariantCulture))
+                + SiteIdentity.PagePath(uri.AbsolutePath);
         return domain;
     }
 }

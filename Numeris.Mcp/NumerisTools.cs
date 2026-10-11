@@ -20,11 +20,13 @@ public static class AccessPolicy
 [McpServerToolType]
 public sealed class NumerisTools(NumerisReader reader)
 {
+    /// <summary>Returns the requested site-list page with safe MCP error messages.</summary>
     [McpServerTool(Name = "list_sites", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [Description("Only on the human's explicit request for Numeris analytics: list sites with stored data or non-secret site registrations. Does not read connection settings or credentials. Paginated; includes sites without recent measurements.")]
     public string ListSites(int limit = 100, int offset = 0)
         => Run(() => reader.ListSites(limit, offset));
 
+    /// <summary>Returns a requested report as JSON without exposing database errors to the client.</summary>
     [McpServerTool(Name = "read_report", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [Description("Only on the human's explicit request for Numeris analytics: read a bounded report from local SQLite. Dates are inclusive yyyy-MM-dd, at most 366 days. Use one domain unless the human requests all sites. No SQL, sync, writes, connection config, raw JSON, or credentials. Follow nextOffset until null before claiming a complete result. Report descriptions explain units and coverage.")]
     public string ReadReport(
@@ -35,6 +37,7 @@ public sealed class NumerisTools(NumerisReader reader)
         int limit = 100, int offset = 0)
         => Run(() => reader.ReadReport(report, domain, startDate, endDate, page, limit, offset));
 
+    /// <summary>Serializes successful reads and maps expected failures to messages without stored values or paths.</summary>
     private static string Run(Func<object> action)
     {
         try { return JsonSerializer.Serialize(action(), new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
