@@ -12,6 +12,10 @@ public sealed class CloudflareRepository
 
     public CloudflareRepository(SqliteDatabase db) => _db = db;
 
+    public Task<bool> HasCompleteTrafficPeriodsAsync(string domain, string start, string end, string prevStart, int days)
+        => _db.ReadAsync(connection => SitePeriodCoverage.HasCompletePeriods(connection, "cloudflare_traffic", "domain",
+            domain == "all" ? "" : "AND domain = @domain", new { domain, start, end, prevStart, days }));
+
     public Task<List<TrafficDay>> GetTrafficDailyAsync(string domain, string start, string end)
     {
         return _db.ReadAsync(connection =>

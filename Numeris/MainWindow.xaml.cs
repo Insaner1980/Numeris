@@ -43,7 +43,9 @@ public sealed partial class MainWindow : Window
     // Esim. Overview'n huomiolista pyytää siirtymää; valinta navigoi samaa polkua kuin vasen valikko.
     private void OnNavigationRequested(object? sender, string page)
     {
-        if (FindNavigationItem(page) is { } item) NavView.SelectedItem = item;
+        if (FindNavigationItem(page) is not { } item) return;
+        if (ReferenceEquals(NavView.SelectedItem, item)) NavigateToItem(item);
+        else NavView.SelectedItem = item;
     }
 
     private void ConfigureCustomTitleBar()
@@ -142,6 +144,11 @@ public sealed partial class MainWindow : Window
     private void NavView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is not NavigationViewItem item) return;
+        NavigateToItem(item);
+    }
+
+    private void NavigateToItem(NavigationViewItem item)
+    {
         if (item.Tag is not string tag) return;
         if (!Routes.TryGetValue(tag, out var pageType)) return;
         _shell.LastPage = tag;

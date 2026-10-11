@@ -71,6 +71,7 @@ public sealed partial record SiteIdentity(string Domain, string OriginUrl, strin
         var path = Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
             ? uri.AbsolutePath
             : value.Split(PageSuffixSeparators)[0];
+        path = string.Join("/", path.Split('/').Select(segment => Uri.EscapeDataString(Uri.UnescapeDataString(segment))));
         if (!path.StartsWith('/')) path = RootPagePath + path;
         if (!path.EndsWith('/') && !path.Split('/')[^1].Contains('.', StringComparison.Ordinal)) path += "/";
         return path;

@@ -112,6 +112,7 @@ Run("Web Analytics discovery includes standalone hostname sites", CloudflareRefr
 Run("Health sitemap refresh rolls back the complete result on failure", HealthRegressionTests.RollsBackFailedSitemapRefresh);
 Run("Health retains rapid uptime samples", HealthRegressionTests.RetainsRapidUptimeSamples);
 Run("Health response averages exclude missing timings", HealthRegressionTests.ExcludesMissingResponseTimesFromAverages);
+Run("Health distinguishes pending uptime from down", HealthRegressionTests.DistinguishesPendingUptimeFromDown);
 Run("Sitemap rejects unsupported document shapes", HealthRegressionTests.RejectsUnsupportedSitemapShapes);
 Run("Sitemap parses only membership locations", HealthRegressionTests.ParsesOnlySitemapMembershipLocations);
 Run("Health discards old-domain sitemap action results", HealthRegressionTests.DiscardsSitemapActionResultsAfterDomainSwitch);
@@ -139,6 +140,7 @@ Run("Search Console aggregates weight position and CTR by traffic", DailyBreakdo
 Run("Search Console reads zero and nonzero metrics together", DailyBreakdownRegressionTests.ReadsZeroAndNonzeroSearchMetricsTogether);
 Run("Bing reads zero and nonzero CTR together", DailyBreakdownRegressionTests.ReadsZeroAndNonzeroBingCtrTogether);
 Run("Page paths match across URL and path sources", PortfolioRegressionTests.NormalizesPagePathsAcrossSources);
+Run("Non-ASCII page paths merge across all traffic sources", PortfolioRegressionTests.MergesEncodedPagePaths);
 Run("Top pages combine Web Analytics, Google and Bing", PortfolioRegressionTests.MergesTopPagesFromEverySource);
 Run("Page panel reads one page across both periods", PortfolioRegressionTests.ReadsOnePageAcrossPeriods);
 Run("Page panel shows the latest stored Google queries", PortfolioRegressionTests.ReadsLatestStoredPageQueries);

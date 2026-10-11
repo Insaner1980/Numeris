@@ -268,9 +268,13 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
 
         var incidents = statuses.Sum(status => status.Incidents);
         var upCount = statuses.Count(status => string.Equals(status.Status, "up", StringComparison.OrdinalIgnoreCase));
-        if (statuses.Count == 1) UptimeOverviewText = upCount == 1 ? "Site is up" : "Site is down";
+        var downCount = statuses.Count(status => string.Equals(status.Status, "down", StringComparison.OrdinalIgnoreCase));
+        var pendingCount = statuses.Count - upCount - downCount;
+        if (statuses.Count == 1)
+            UptimeOverviewText = upCount == 1 ? "Site is up" : downCount == 1 ? "Site is down" : "Site status pending";
         else if (upCount == statuses.Count) UptimeOverviewText = $"All {statuses.Count} domains up";
-        else UptimeOverviewText = $"{statuses.Count - upCount} of {statuses.Count} domains down";
+        else if (pendingCount > 0) UptimeOverviewText = $"{upCount} of {statuses.Count} domains up, {downCount} down, {pendingCount} pending";
+        else UptimeOverviewText = $"{downCount} of {statuses.Count} domains down";
         UptimeDetailText = incidents == 0
             ? "No failed probes across all samples"
             : $"{DisplayFormat.Number(incidents)} failed probes across all samples";

@@ -85,6 +85,11 @@ internal static partial class NativeUiRegressionTests
                 typeof(Numeris.App).GetProperty(nameof(Services))!.SetValue(null, provider);
                 window = new Window();
                 window.Activate();
+                foreach (var report in new[] { "Cloudflare", "Bing", "Search" })
+                {
+                    ReportRefreshRegressionTests.HidesIncompleteSiteComparisons(report);
+                    Console.WriteLine($"PASS {report} period comparisons require every site's complete coverage");
+                }
                 await CheckPagesAsync(window, provider);
                 await SeedReportsAsync(database);
                 await CheckPagesAsync(window, provider);
@@ -143,6 +148,20 @@ internal static partial class NativeUiRegressionTests
                 var warning = (InfoBar)root.FindName("LegacyImportInfoBar");
                 Require(importCalled && root.IsLoaded && warning.IsOpen == failImport,
                     "Startup must open the native main window and warn only when the optional legacy import fails");
+                if (!failImport)
+                {
+                    var shell = provider.GetRequiredService<ShellViewModel>();
+                    var frame = (Frame)root.FindName("ContentFrame");
+                    shell.NavigateTo("cloudflare", "traffic");
+                    await Task.Delay(100);
+                    Require(frame.Content is CloudflarePage trafficPage && trafficPage.ViewModel.ActiveTab == "traffic",
+                        "The first navigation request must open the requested report tab");
+                    shell.NavigateTo("cloudflare", "status");
+                    await Task.Delay(100);
+                    Require(frame.Content is CloudflarePage statusPage && statusPage.ViewModel.ActiveTab == "status"
+                        && shell.TakePendingTab("cloudflare") is null,
+                        "A request for the selected report page must open and consume its new tab");
+                }
                 if (failImport)
                 {
                     Require(observedFailure is InvalidOperationException && ReferenceEquals(observedFailure.InnerException, privateFailure),

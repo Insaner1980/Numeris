@@ -198,6 +198,7 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
 
             var dailyTask = _scRepo.GetSearchDailyAsync(domain, startStr, endStr);
             var previousDailyTask = _scRepo.GetSearchDailyAsync(domain, prevStart, prevEnd);
+            var coverageTask = _scRepo.HasCompleteSearchPeriodsAsync(domain, startStr, endStr, prevStart, range.Days);
             var queriesTask = _scRepo.GetQueriesAsync(domain, startStr, endStr, QuerySortBy, 100);
             var pagesTask = _scRepo.GetPagesAsync(domain, startStr, endStr, 50);
             var devicesTask = _scRepo.GetDevicesAsync(domain, startStr, endStr);
@@ -209,10 +210,10 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
                 : _scRepo.GetDecliningPagesAsync(domain, startStr, endStr, prevStart, prevEnd, 10, 5);
             var sitemapTask = _sitemapRepo.ListUrlsAsync(domain);
 
-            await Task.WhenAll(dailyTask, previousDailyTask, queriesTask, pagesTask, devicesTask, newQueriesTask, decliningTask, sitemapTask);
+            await Task.WhenAll(dailyTask, previousDailyTask, coverageTask, queriesTask, pagesTask, devicesTask, newQueriesTask, decliningTask, sitemapTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
-            BuildOverview(await dailyTask, await previousDailyTask, range.Days);
+            BuildOverview(await dailyTask, await previousDailyTask, range.Days, await coverageTask);
             _allQueries = await queriesTask;
             ApplyQueryFilter();
             NewQueries.ReplaceWith(await newQueriesTask);
@@ -276,7 +277,7 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
         Queries.ReplaceWith(filtered);
     }
 
-    private void BuildOverview(List<SearchDay> rows, IReadOnlyList<SearchDay> previousRows, int days)
+    private void BuildOverview(List<SearchDay> rows, IReadOnlyList<SearchDay> previousRows, int days, bool completeSites)
     {
         var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
         var clicks = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.TotalClicks));
@@ -303,10 +304,10 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
         TotalImpressionsText = hasData ? DisplayFormat.Number(current.Impressions) : DisplayFormat.Missing;
         CtrText = current.Impressions > 0 ? DisplayFormat.Percent(current.Ctr) : DisplayFormat.Missing;
         AvgPositionText = current.Impressions > 0 ? DisplayFormat.Decimal(current.Position) : DisplayFormat.Missing;
-        ClicksChangePct = PeriodComparison.CompleteChange(previous.Clicks, current.Clicks, previousDays, currentDays, days);
-        ImpressionsChangePct = PeriodComparison.CompleteChange(previous.Impressions, current.Impressions, previousDays, currentDays, days);
-        CtrChangePct = PeriodComparison.CompleteChange(previous.Ctr, current.Ctr, previousDays, currentDays, days);
-        PositionChangePct = PeriodComparison.CompleteChange(previous.Position, current.Position, previousDays, currentDays, days);
+        ClicksChangePct = PeriodComparison.CompleteChange(previous.Clicks, current.Clicks, previousDays, currentDays, days, completeSites);
+        ImpressionsChangePct = PeriodComparison.CompleteChange(previous.Impressions, current.Impressions, previousDays, currentDays, days, completeSites);
+        CtrChangePct = PeriodComparison.CompleteChange(previous.Ctr, current.Ctr, previousDays, currentDays, days, completeSites);
+        PositionChangePct = PeriodComparison.CompleteChange(previous.Position, current.Position, previousDays, currentDays, days, completeSites);
         ClicksTrend = DateSeries.Trend(clicks);
         ImpressionsTrend = DateSeries.Trend(impressions);
         CoverageText = hasData

@@ -150,6 +150,7 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
 
             var trafficTask = _cfRepo.GetTrafficDailyAsync(domain, startStr, endStr);
             var previousTrafficTask = _cfRepo.GetTrafficDailyAsync(domain, prevStartStr, prevEndStr);
+            var coverageTask = _cfRepo.HasCompleteTrafficPeriodsAsync(domain, startStr, endStr, prevStartStr, range.Days);
             var countriesTask = _cfRepo.GetTrafficCountriesAsync(domain, startStr, endStr);
             var pagesTask = _cfRepo.GetTrafficPagesAsync(domain, startStr, endStr);
             var cacheTask = _cfRepo.GetCacheDailyAsync(domain, startStr, endStr);
@@ -160,11 +161,11 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
             var waPagesTask = _waRepo.GetPagesAsync(domain, startStr, endStr);
             var waCountriesTask = _waRepo.GetCountriesAsync(domain, startStr, endStr);
 
-            await Task.WhenAll(trafficTask, previousTrafficTask, countriesTask, pagesTask, cacheTask, securityTask, statusTask,
+            await Task.WhenAll(trafficTask, previousTrafficTask, coverageTask, countriesTask, pagesTask, cacheTask, securityTask, statusTask,
                                waDailyTask, waReferrersTask, waPagesTask, waCountriesTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
-            BuildTrafficTab(await trafficTask, await previousTrafficTask, range.Days, await countriesTask, await pagesTask);
+            BuildTrafficTab(await trafficTask, await previousTrafficTask, range.Days, await coverageTask, await countriesTask, await pagesTask);
             BuildCacheTab(await cacheTask);
             BuildSecurityTab(await securityTask);
             BuildStatusCodesTab(await statusTask);
@@ -234,7 +235,7 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
     }
 
     private void BuildTrafficTab(List<TrafficDay> rows, IReadOnlyList<TrafficDay> previousRows, int days,
-        IReadOnlyList<CountryData> countries, IReadOnlyList<PageData> pages)
+        bool completeSites, IReadOnlyList<CountryData> countries, IReadOnlyList<PageData> pages)
     {
         var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
         var visitors = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.UniqueVisitors));
@@ -253,8 +254,8 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
         var pageviewsTotal = rows.Sum(row => row.Pageviews);
         TrafficVisitorsText = rows.Count > 0 ? DisplayFormat.Number(visitorsTotal) : DisplayFormat.Missing;
         TrafficPageviewsText = rows.Count > 0 ? DisplayFormat.Number(pageviewsTotal) : DisplayFormat.Missing;
-        TrafficVisitorsChangePct = PeriodComparison.CompleteChange(previousRows.Sum(row => row.UniqueVisitors), visitorsTotal, previousDays, currentDays, days);
-        TrafficPageviewsChangePct = PeriodComparison.CompleteChange(previousRows.Sum(row => row.Pageviews), pageviewsTotal, previousDays, currentDays, days);
+        TrafficVisitorsChangePct = PeriodComparison.CompleteChange(previousRows.Sum(row => row.UniqueVisitors), visitorsTotal, previousDays, currentDays, days, completeSites);
+        TrafficPageviewsChangePct = PeriodComparison.CompleteChange(previousRows.Sum(row => row.Pageviews), pageviewsTotal, previousDays, currentDays, days, completeSites);
         TrafficVisitorsTrend = DateSeries.Trend(visitors);
         TrafficPageviewsTrend = DateSeries.Trend(pageviews);
         TrafficPagesPerVisitText = visitorsTotal > 0 ? DisplayFormat.Decimal((double)pageviewsTotal / visitorsTotal) : DisplayFormat.Missing;

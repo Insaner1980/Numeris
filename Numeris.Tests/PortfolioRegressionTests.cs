@@ -20,6 +20,37 @@ internal static class PortfolioRegressionTests
         Require(SiteIdentity.PagePath("/site.webmanifest") == "/site.webmanifest", "File paths must keep their exact name");
         Require(SiteIdentity.PagePath("/guide#section") == "/guide/", "A relative path fragment must not become part of the page key");
         Require(SiteIdentity.PagePath("guide?ref=x#section") == "/guide/", "Relative paths must discard both query strings and fragments");
+        Require(SiteIdentity.PagePath("/café") == SiteIdentity.PagePath("https://test.example/caf%C3%A9/"),
+            "Raw Unicode and escaped URLs must share a page key");
+        foreach (var path in new[] { "/caf%C3%A9/", "/a%2Fb/", "/a%23b/", "/a%3Fb/", "/a%252Fb/" })
+        {
+            Require(SiteIdentity.PagePath(path) == path && SiteIdentity.PagePath("https://test.example" + path) == path,
+                "Page keys must stay stable without decoding reserved separators or a second encoding layer");
+        }
+        Require(SiteIdentity.PagePath("/a%2Fb/") != SiteIdentity.PagePath("/a/b/"),
+            "An encoded slash must not merge distinct pages");
+    }
+
+    public static void MergesEncodedPagePaths()
+    {
+        using var database = CreateDatabase();
+        database.WriteAsync(connection => connection.Execute("""
+            INSERT INTO web_analytics_pages (domain, date, path, page_views) VALUES
+              ('test.example', '2026-10-01', '/café', 30);
+            INSERT INTO search_console (site_url, date, kind, query, page, clicks, impressions, position, fetched_at) VALUES
+              ('test.example', '2026-10-01', 'page', '', 'https://test.example/caf%C3%A9/', 7, 70, 3.0, 'now');
+            INSERT INTO bing_page_stats (site_url, page_url, date, clicks, impressions, raw_json, fetched_at) VALUES
+              ('https://test.example/', 'https://test.example/caf%c3%a9/', '2026-10-01', 2, 20, '{}', 'now');
+            """)).GetAwaiter().GetResult();
+        var repository = new PortfolioRepository(database);
+        var pages = repository.GetTopPagesAsync("all", "2026-10-01", "2026-10-01", 10).GetAwaiter().GetResult();
+        Require(pages.Count == 1 && pages[0].PageViews == 30 && pages[0].GoogleClicks == 7 && pages[0].BingClicks == 2,
+            "Non-ASCII paths must merge across all three sources");
+        var traffic = repository.GetPageTrafficAsync("test.example", pages[0].Path,
+            "2026-09-30", "2026-10-01", "2026-10-01").GetAwaiter().GetResult();
+        Require(traffic.PageViews.Sum(row => row.Value) == 30 && traffic.GoogleClicks.Sum(row => row.Value) == 7
+            && traffic.BingClicks.Sum(row => row.Value) == 2,
+            "Opening a normalized page key must retain every source's traffic");
     }
 
     public static void MergesTopPagesFromEverySource()

@@ -112,15 +112,16 @@ public sealed partial class BingViewModel : ObservableObject, IDisposable
 
             var trafficTask = _bingRepo.GetTrafficDailyAsync(siteUrl, start, end);
             var previousTrafficTask = _bingRepo.GetTrafficDailyAsync(siteUrl, prevStart, prevEnd);
+            var coverageTask = _bingRepo.HasCompleteTrafficPeriodsAsync(siteUrl, start, end, prevStart, range.Days);
             var queriesTask = _bingRepo.GetQueriesAsync(siteUrl, start, end, QuerySortBy, 100);
             var pagesTask = _bingRepo.GetPagesAsync(siteUrl, start, end, 50);
             var summariesTask = _bingRepo.GetRawMethodSummaryAsync(siteUrl);
             var issuesTask = _bingRepo.GetCrawlIssueItemsAsync(siteUrl, 50);
 
-            await Task.WhenAll(trafficTask, previousTrafficTask, queriesTask, pagesTask, summariesTask, issuesTask);
+            await Task.WhenAll(trafficTask, previousTrafficTask, coverageTask, queriesTask, pagesTask, summariesTask, issuesTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
-            BuildTraffic(await trafficTask, await previousTrafficTask, range.Days);
+            BuildTraffic(await trafficTask, await previousTrafficTask, range.Days, await coverageTask);
             Queries.ReplaceWith(await queriesTask);
             Pages.ReplaceWith(await pagesTask);
             CrawlSummaries.ReplaceWith(await summariesTask);
@@ -169,7 +170,7 @@ public sealed partial class BingViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void BuildTraffic(List<BingTrafficDay> rows, IReadOnlyList<BingTrafficDay> previousRows, int days)
+    private void BuildTraffic(List<BingTrafficDay> rows, IReadOnlyList<BingTrafficDay> previousRows, int days, bool completeSites)
     {
         var clicks = rows.Sum(r => r.Clicks);
         var impressions = rows.Sum(r => r.Impressions);
@@ -183,9 +184,9 @@ public sealed partial class BingViewModel : ObservableObject, IDisposable
         TotalClicksText = rows.Count > 0 ? DisplayFormat.Number(clicks) : DisplayFormat.Missing;
         TotalImpressionsText = rows.Count > 0 ? DisplayFormat.Number(impressions) : DisplayFormat.Missing;
         CtrText = impressions > 0 ? DisplayFormat.Percent(ctr) : DisplayFormat.Missing;
-        ClicksChangePct = PeriodComparison.CompleteChange(previousClicks, clicks, previousDays, currentDays, days);
-        ImpressionsChangePct = PeriodComparison.CompleteChange(previousImpressions, impressions, previousDays, currentDays, days);
-        CtrChangePct = PeriodComparison.CompleteChange(previousCtr, ctr, previousDays, currentDays, days);
+        ClicksChangePct = PeriodComparison.CompleteChange(previousClicks, clicks, previousDays, currentDays, days, completeSites);
+        ImpressionsChangePct = PeriodComparison.CompleteChange(previousImpressions, impressions, previousDays, currentDays, days, completeSites);
+        CtrChangePct = PeriodComparison.CompleteChange(previousCtr, ctr, previousDays, currentDays, days, completeSites);
 
         var dates = DateSeries.ContinuousDates(rows.Select(r => r.Date));
         var dailyClicks = DateSeries.Align(dates, DateSeries.SumByDate(rows, r => r.Date, r => r.Clicks));
