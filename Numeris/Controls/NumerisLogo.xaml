@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Polkudata on generoitu tiedostosta Assets/Logo/numeris-logo.svg; testi varmistaa, että ne pysyvät samoina. -->
+<UserControl
+    x:Class="Numeris.Controls.NumerisLogo"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.Name="Numeris"
+    IsTabStop="False">
+
+    <UserControl.Resources>
+        <!-- Signaali kulkee vasemmalta oikealle: sirppi, takarengas, eturengas ja lopuksi piste. -->
+        <Storyboard x:Key="SignalStoryboard" RepeatBehavior="Forever">
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Crescent" Storyboard.TargetProperty="Opacity">
+                <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.3" />
+                <EasingDoubleKeyFrame KeyTime="0:0:0.3" Value="1" />
+                <EasingDoubleKeyFrame KeyTime="0:0:0.75" Value="0.3" />
+                <LinearDoubleKeyFrame KeyTime="0:0:1.4" Value="0.3" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="RingBack" Storyboard.TargetProperty="Opacity">
+                <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.3" />
+                <LinearDoubleKeyFrame KeyTime="0:0:0.15" Value="0.3" />
+                <EasingDoubleKeyFrame KeyTime="0:0:0.45" Value="1" />
+                <EasingDoubleKeyFrame KeyTime="0:0:0.9" Value="0.3" />
+                <LinearDoubleKeyFrame KeyTime="0:0:1.4" Value="0.3" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="RingFront" Storyboard.TargetProperty="Opacity">
+                <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.3" />
+                <LinearDoubleKeyFrame KeyTime="0:0:0.3" Value="0.3" />
+                <EasingDoubleKeyFrame KeyTime="0:0:0.6" Value="1" />
+                <EasingDoubleKeyFrame KeyTime="0:0:1.05" Value="0.3" />
+                <LinearDoubleKeyFrame KeyTime="0:0:1.4" Value="0.3" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Dot" Storyboard.TargetProperty="Opacity">
+                <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0.3" />
+                <LinearDoubleKeyFrame KeyTime="0:0:0.45" Value="0.3" />
+                <EasingDoubleKeyFrame KeyTime="0:0:0.75" Value="1" />
+                <EasingDoubleKeyFrame KeyTime="0:0:1.2" Value="0.3" />
+                <LinearDoubleKeyFrame KeyTime="0:0:1.4" Value="0.3" />
+            </DoubleAnimationUsingKeyFrames>
+        </Storyboard>
+    </UserControl.Resources>
+
+    <Viewbox Stretch="Uniform">
+        <Canvas Width="1024" Height="1024">
+            <Path x:Name="Crescent"
+                  Fill="{StaticResource NumerisAccentBrush}"
+                  Data="M363.9,87.3 A768.8,536.5 0 0 0 382.7,989.7 A647.7,632.8 0 0 1 363.9,87.3 Z" />
+            <Path x:Name="RingBack"
+                  Fill="{StaticResource NumerisAccentBrush}"
+                  Data="M608.3,169.7 A180.8,492.5 0 1 0 605.6,893.1 A162.4,441.5 0 0 1 589.4,857.2 A106.2,349.5 0 1 1 589.9,209.5 A162.4,441.5 0 0 1 608.3,169.7 Z" />
+            <Path x:Name="RingFront"
+                  Fill="{StaticResource NumerisAccentBrush}"
+                  Data="M862.5,534.0 A162.4,441.5 0 0 1 537.6,534.0 A162.4,441.5 0 0 1 862.5,534.0 Z M822.3,536.3 A76.6,240.2 0 0 1 669.0,536.3 A76.6,240.2 0 0 1 822.3,536.3 Z" />
+            <Path x:Name="Dot"
+                  Fill="{StaticResource NumerisAccentBrush}"
+                  Data="M997.9,535.3 A58.8,135.4 0 0 1 880.3,535.3 A58.8,135.4 0 0 1 997.9,535.3 Z" />
+        </Canvas>
+    </Viewbox>
+</UserControl>

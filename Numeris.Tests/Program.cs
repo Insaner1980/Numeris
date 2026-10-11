@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Numeris.Helpers;
 using Numeris.Models;
 using Numeris.Services.Api;
@@ -46,11 +47,11 @@ if (args.Contains("--credential-vault", StringComparer.Ordinal))
 }
 
 
-    Run("Cloudflare saves replaces reloads and deletes credentials", SourcesPersistenceRegressionTests.CloudflareSavesReplacesAndDeletes);
-    Run("Web Analytics saves replaces reloads and deletes mappings and credentials", SourcesPersistenceRegressionTests.WebAnalyticsSavesMappingsAndDeletes);
-    Run("Search Console saves replaces reloads and deletes OAuth credentials", SourcesPersistenceRegressionTests.SearchConsoleSavesReplacesAndDeletes);
-    Run("Performance saves replaces reloads and deletes keys and URLs", SourcesPersistenceRegressionTests.PerformanceSavesUrlsAndDeletes);
-    Run("Bing saves replaces reloads and deletes keys and sites", SourcesPersistenceRegressionTests.BingSavesSitesAndDeletes);
+Run("Cloudflare saves replaces reloads and deletes credentials", SourcesPersistenceRegressionTests.CloudflareSavesReplacesAndDeletes);
+Run("Web Analytics saves replaces reloads and deletes mappings and credentials", SourcesPersistenceRegressionTests.WebAnalyticsSavesMappingsAndDeletes);
+Run("Search Console saves replaces reloads and deletes OAuth credentials", SourcesPersistenceRegressionTests.SearchConsoleSavesReplacesAndDeletes);
+Run("Performance saves replaces reloads and deletes keys and URLs", SourcesPersistenceRegressionTests.PerformanceSavesUrlsAndDeletes);
+Run("Bing saves replaces reloads and deletes keys and sites", SourcesPersistenceRegressionTests.BingSavesSitesAndDeletes);
 
 Run("Settings restore invalid periods without losing valid preferences", SettingsRegressionTests.RestoresInvalidPeriodWithoutLosingOtherPreferences);
 Run("Settings replacement failures preserve the previous file", SettingsRegressionTests.FailedReplacementPreservesPreviousSettings);
@@ -136,6 +137,22 @@ Run("Web Analytics HTTP discovery preserves manual source mappings", CloudflareR
 Run("Daily breakdown migration preserves traffic and configured sites", DailyBreakdownRegressionTests.MigratesOnlyInvalidBreakdownCaches);
 Run("Search Console aggregates weight position and CTR by traffic", DailyBreakdownRegressionTests.WeightsSearchMetricsByTraffic);
 Run("Search Console reads zero and nonzero metrics together", DailyBreakdownRegressionTests.ReadsZeroAndNonzeroSearchMetricsTogether);
+Run("Bing reads zero and nonzero CTR together", DailyBreakdownRegressionTests.ReadsZeroAndNonzeroBingCtrTogether);
+Run("Page paths match across URL and path sources", PortfolioRegressionTests.NormalizesPagePathsAcrossSources);
+Run("Top pages combine Web Analytics, Google and Bing", PortfolioRegressionTests.MergesTopPagesFromEverySource);
+Run("Page panel reads one page across both periods", PortfolioRegressionTests.ReadsOnePageAcrossPeriods);
+Run("Page panel shows the latest stored Google queries", PortfolioRegressionTests.ReadsLatestStoredPageQueries);
+Run("Attention navigation hands the requested tab to its page once", () =>
+{
+    var shell = (Numeris.ViewModels.ShellViewModel)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Numeris.ViewModels.ShellViewModel));
+    string? requested = null;
+    shell.NavigationRequested += (_, page) => requested = page;
+    shell.NavigateTo("cloudflare", "status");
+    Equal("cloudflare", requested ?? "");
+    Equal("", shell.TakePendingTab("search") ?? "");
+    Equal("status", shell.TakePendingTab("cloudflare") ?? "");
+    Equal("", shell.TakePendingTab("cloudflare") ?? "");
+});
 Run("Bing aggregates weight positions by traffic", DailyBreakdownRegressionTests.WeightsBingPositionsByTraffic);
 
 foreach (var sourceType in new[]
@@ -256,6 +273,7 @@ Run("InsightEngine explains Google visibility without clicks", () =>
     Contains(card.WhyShown, "41%");
     Contains(card.WhyShown, "3%");
     Contains(card.NextStep, "Open Google Search");
+    Equal("search/queries", $"{card.Target.Page}/{card.Target.Tab}");
 });
 
 Run("InsightEngine explains indexing issues with counts", () =>
@@ -267,6 +285,7 @@ Run("InsightEngine explains indexing issues with counts", () =>
     Contains(card.Message, "sitemap URLs");
     Contains(card.WhyShown, "24 of 42");
     Contains(card.NextStep, "Open Google Search");
+    Equal("search/indexing", $"{card.Target.Page}/{card.Target.Tab}");
 });
 
 Run("InsightEngine explains HTTP errors without technical titles", () =>
@@ -278,7 +297,39 @@ Run("InsightEngine explains HTTP errors without technical titles", () =>
     Contains(card.Message, "HTTP error responses");
     Contains(card.WhyShown, "1.4%");
     Contains(card.NextStep, "Open Cloudflare");
+    Equal("cloudflare/status", $"{card.Target.Page}/{card.Target.Tab}");
+    Equal("Open Cloudflare, Status codes", card.Target.LinkText);
     AssertPlainInsightTitles(cards);
+});
+
+Run("InsightEngine names only the source counts that are stale", () =>
+{
+    var card = FindInsight(GenerateInsights(Metrics(freshness: new SourceFreshnessSummary(ConnectedSources: 10, MissingLastSyncSources: 0, StaleSources: 10))),
+        "Some data may be out of date");
+    Equal("10 connected sources last synced more than 48 hours ago.", card.WhyShown);
+    Equal("sources/", $"{card.Target.Page}/{card.Target.Tab}");
+    card = FindInsight(GenerateInsights(Metrics(freshness: new SourceFreshnessSummary(ConnectedSources: 3, MissingLastSyncSources: 1, StaleSources: 2))),
+        "Some data may be out of date");
+    Equal("1 connected source never synced, and 2 connected sources last synced more than 48 hours ago.", card.WhyShown);
+});
+
+Run("InsightEngine keeps Critical for server errors that are both frequent and a real share", () =>
+{
+    var card = FindInsight(GenerateInsights(Metrics(
+        httpStatus: new StatusCodeSummary(TotalRequests: 50000, ClientErrorResponses: 0, ServerErrorResponses: 71))),
+        "Some visitors may be hitting errors");
+    Equal("Warning", card.SeverityText);
+    Equal("71 server error responses, 0.1% of Cloudflare requests.", card.WhyShown);
+
+    card = FindInsight(GenerateInsights(Metrics(
+        httpStatus: new StatusCodeSummary(TotalRequests: 1000, ClientErrorResponses: 0, ServerErrorResponses: 14))),
+        "Some visitors may be hitting errors");
+    Equal("Critical", card.SeverityText);
+
+    var quiet = GenerateInsights(Metrics(
+        httpStatus: new StatusCodeSummary(TotalRequests: 200, ClientErrorResponses: 0, ServerErrorResponses: 3)));
+    if (quiet.Any(row => row.Title == "Some visitors may be hitting errors"))
+        throw new InvalidOperationException("A few server errors on a quiet site must not raise an attention row");
 });
 
 Run("InsightEngine explains Bing visibility without clicks", () =>
@@ -291,6 +342,7 @@ Run("InsightEngine explains Bing visibility without clicks", () =>
     Contains(card.WhyShown, "320 impressions");
     Contains(card.WhyShown, "0 clicks");
     Contains(card.NextStep, "Open Bing");
+    Equal("bing/queries", $"{card.Target.Page}/{card.Target.Tab}");
 });
 
 Run("InsightEngine returns clean empty state when connected data has no rule matches", () =>
@@ -677,19 +729,25 @@ Run("Dashboard Insights section binds rows with shared UI resources", () =>
     var root = FindRepositoryRoot();
     var dashboard = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml"));
 
-    Contains(dashboard, "x:Name=\"InsightsCard\"");
+    Contains(dashboard, "x:Name=\"AttentionCard\"");
     Contains(dashboard, "AutomationProperties.Name=\"Overview insights\"");
-    Contains(dashboard, "Style=\"{StaticResource ChartCardBorderStyle}\"");
+    Contains(dashboard, "Title=\"Needs attention\"");
+    Contains(dashboard, "Summary=\"{x:Bind ViewModel.AttentionCountText, Mode=OneWay}\"");
     Contains(dashboard, "ItemsSource=\"{x:Bind ViewModel.Insights, Mode=OneWay}\"");
-    Contains(dashboard, "Text=\"{x:Bind ViewModel.InsightsSummaryText, Mode=OneWay}\"");
+    Contains(dashboard, "Subtitle=\"{x:Bind ViewModel.InsightsSummaryText, Mode=OneWay}\"");
     Contains(dashboard, "x:DataType=\"models:InsightCard\"");
     Contains(dashboard, "AutomationProperties.Name=\"Insight row\"");
-    Contains(dashboard, "Text=\"Why shown\"");
-    Contains(dashboard, "Text=\"Next step\"");
-    Contains(dashboard, "Text=\"{x:Bind SeverityText, Mode=OneTime}\"");
+    Contains(dashboard, "<controls:StatusPill");
+    Contains(dashboard, "Status=\"{x:Bind SeverityText, Mode=OneTime}\"");
     Contains(dashboard, "Text=\"{x:Bind WhyShown, Mode=OneTime}\"");
-    Contains(dashboard, "Text=\"{x:Bind NextStep, Mode=OneTime}\"");
-    Contains(dashboard, "BorderBrush=\"{StaticResource NumerisCardBorderBrush}\"");
+    Contains(dashboard, "Text=\"{x:Bind Target.LinkText, Mode=OneTime}\"");
+    Contains(dashboard, "ItemClick=\"AttentionList_ItemClick\"");
+    Contains(File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml.cs")), "Shell.NavigateTo(card.Target.Page, card.Target.Tab)");
+    foreach (var page in ProgramInputs.Vector3)
+    {
+        Contains(File.ReadAllText(Path.Combine(root, "Numeris", "Views", $"{page}.cs")), "TabBar.SelectTab(Shell.TakePendingTab(");
+    }
+    Contains(dashboard, "BorderBrush=\"{StaticResource NumerisDividerBrush}\"");
     NotContains(dashboard, "CTR");
     NotContains(dashboard, "CrUX");
     NotContains(dashboard, "5xx");
@@ -1030,16 +1088,16 @@ Run("WinUI visual system uses Mica shell and centralized surface tokens", () =>
     Contains(mainWindow, "PaneDisplayMode=\"Left\"");
     Contains(mainWindow, "IsPaneToggleButtonVisible=\"False\"");
     Contains(tokens, "DarkVoidColor\">#151419");
-    Contains(tokens, "AppBackgroundColor\">#151419");
+    Contains(tokens, "AppBackgroundColor\">#111114");
     Contains(tokens, "NavigationLayerBrush");
     Contains(tokens, "NavigationViewDefaultPaneBackground");
     Contains(tokens, "ContentLayerBrush");
     Contains(tokens, "CardSurfaceBrush");
-    Contains(tokens, "ChartPanelBrush");
+    Contains(tokens, "NumerisDividerBrush");
     Contains(tokens, "NumerisCardBorderBrush");
     Contains(tokens, "Segoe UI Variable");
     Contains(dashboard, "Style=\"{StaticResource ChartCardBorderStyle}\"");
-    Contains(dashboard, "Style=\"{StaticResource StatusStripBorderStyle}\"");
+    Contains(dashboard, "Style=\"{StaticResource ContentCardBorderStyle}\"");
     Contains(kpiCard, "Style=\"{StaticResource KpiCardSurfaceStyle}\"");
 });
 
@@ -1053,7 +1111,7 @@ Run("Shell uses one matte background color without a bitmap backdrop", () =>
     var project = File.ReadAllText(Path.Combine(root, "Numeris", "Numeris.csproj"));
 
     Contains(mainWindow, "<Grid Background=\"{StaticResource AppBackgroundBrush}\"");
-    Contains(tokens, "AppBackgroundColor\">#151419");
+    Contains(tokens, "AppBackgroundColor\">#111114");
     NotContains(project, "Assets\\AppBackdrop.webp");
     NotContains(project, "Assets\\AppBackdrop.png");
     NotContains(mainWindow, "AppBackdropImage");
@@ -1092,14 +1150,15 @@ Run("Global backdrop uses a bold dark void shell behind readable surfaces", () =
     var mainWindowCode = File.ReadAllText(Path.Combine(root, "Numeris", "MainWindow.xaml.cs"));
     var chartPalette = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "ChartPalette.cs"));
 
-    Contains(tokens, "AppBackgroundColor\">#151419");
+    Contains(tokens, "AppBackgroundColor\">#111114");
     Contains(tokens, "ContentLayerColor\">#00000000");
     Contains(tokens, "NavigationLayerColor\">#00000000");
-    Contains(tokens, "CardSurfaceColor\">#F017181D");
-    Contains(tokens, "ControlSurfaceColor\">#F0222526");
-    Contains(tokens, "ChartPanelColor\">#E8151419");
-    Contains(tokens, "NumerisCardBorderColor\">#5CBFBFBF");
-    Contains(tokens, "ChartGridLineColor\">#40BFBFBF");
+    Contains(tokens, "CardSurfaceColor\">#FF1A1B20");
+    Contains(tokens, "ControlSurfaceColor\">#FF24262B");
+    Contains(tokens, "NumerisCardBorderColor\">#14FFFFFF");
+    Contains(tokens, "NumerisDividerColor\">#0FFFFFFF");
+    Contains(tokens, "ChartGridLineColor\">#1AFFFFFF");
+    NotContains(tokens, "ChartPanelColor");
     Contains(tokens, "ChartMutedColor");
     Contains(chartPalette, "ChartMutedColor");
     Contains(tokens, "NavigationViewContentBackground");
@@ -1121,26 +1180,24 @@ Run("Matte chart and delta resources are centralized in Tokens.xaml", () =>
     Contains(tokens, "NumerisAccentHoverColor\">#FF7E1F");
     Contains(tokens, "NumerisAccentPressedColor\">#D95A0A");
     NotContains(tokens, "NumerisAccentColor\">#4F73FF");
-    Contains(tokens, "ChartSecondaryColor\">#E09145");
-    Contains(tokens, "ChartMutedColor\">#BFBFBF");
-    Contains(tokens, "ChartBarNeutralTopColor\">#FF878787");
-    Contains(tokens, "ChartBarNeutralMidColor\">#FF353A3E");
-    Contains(tokens, "ChartBarNeutralBottomColor\">#FF17181D");
-    Contains(tokens, "ChartBarHighlightTopColor\">#FFFF7A1A");
-    Contains(tokens, "ChartBarHighlightMidColor\">#FFF56E0F");
-    Contains(tokens, "ChartBarHighlightBottomColor\">#FFA93A08");
+    Contains(tokens, "ChartSecondaryColor\">#83B8C0");
+    Contains(tokens, "ChartTertiaryColor\">#A8A39C");
+    Contains(tokens, "ChartMutedColor\">#A8A39C");
+    Contains(tokens, "ChartBarNeutralColor\">#FF4A4D55");
+    Contains(tokens, "ChartBarMutedColor\">#FF2D2F35");
+    Contains(tokens, "ChartBarHighlightColor\">#FFF56E0F");
     Contains(tokens, "SuccessColor\">#67D391");
     Contains(tokens, "WarningColor\">#E09145");
     Contains(tokens, "DangerColor\">#FF6B76");
     Contains(tokens, "InfoColor\">#83B8C0");
-    Contains(tokens, "ChartBarNeutralTopColor");
-    Contains(tokens, "ChartBarNeutralMidColor");
-    Contains(tokens, "ChartBarNeutralBottomColor");
-    Contains(tokens, "ChartBarHighlightTopColor");
-    Contains(tokens, "ChartBarHighlightMidColor");
-    Contains(tokens, "ChartBarHighlightBottomColor");
-    Contains(tokens, "ChartBarCapColor");
-    Contains(tokens, "ChartReferenceLineColor");
+    Contains(tokens, "SuccessSubtleBrush");
+    Contains(tokens, "WarningSubtleBrush");
+    Contains(tokens, "DangerSubtleBrush");
+    Contains(tokens, "NeutralSubtleBrush");
+    NotContains(tokens, "ChartBarNeutralTopColor");
+    NotContains(tokens, "ChartBarHighlightBottomColor");
+    NotContains(tokens, "ChartBarCapColor");
+    NotContains(tokens, "ChartReferenceLineColor");
     Contains(tokens, "PositiveDeltaColor");
     Contains(tokens, "NegativeDeltaColor");
     Contains(tokens, "NeutralDeltaColor");
@@ -1163,8 +1220,8 @@ Run("Dark void liquid lava palette exposes text accent and navigation selection 
     Contains(tokens, "WarmPlatinumColor\">#FCD9B8");
     Contains(tokens, "NumerisTextPrimaryColor\">#FBFBFB");
     Contains(tokens, "NumerisTextSecondaryColor\">#DAD4CC");
-    Contains(tokens, "NumerisTextTertiaryColor\">#BFBFBF");
-    Contains(tokens, "NumerisTextDisabledColor\">#878787");
+    Contains(tokens, "NumerisTextTertiaryColor\">#8E8B87");
+    Contains(tokens, "NumerisTextDisabledColor\">#66645F");
     Contains(tokens, "NumerisAccentForegroundColor\">#151419");
     Contains(tokens, "NumerisAccentForegroundBrush");
     Contains(tokens, "NumerisAccentHoverBrush");
@@ -1175,10 +1232,10 @@ Run("Dark void liquid lava palette exposes text accent and navigation selection 
     Contains(tokens, "NavigationViewItemBackgroundSelectedPointerOver\" ResourceKey=\"NavigationViewItemBackgroundSelectedPointerOverBrush");
     Contains(tokens, "NavigationViewItemBackgroundPointerOver\" ResourceKey=\"NavigationViewItemBackgroundPointerOverBrush");
     Contains(tokens, "NavigationViewSelectionIndicatorForeground\" ResourceKey=\"NumerisAccentBrush");
-    Contains(tokens, "NavigationViewItemBackgroundSelectedColor\">#FF222526");
-    Contains(tokens, "NavigationViewItemBackgroundPointerOverColor\">#00000000");
+    Contains(tokens, "NavigationViewItemBackgroundSelectedColor\">#FF1F2126");
+    Contains(tokens, "NavigationViewItemBackgroundPointerOverColor\">#0AFFFFFF");
     Contains(agents, "Dark Void / Graphite / Liquid Lava");
-    Contains(agents, "AppBackgroundColor #151419");
+    Contains(agents, "AppBackgroundColor #111114");
     Contains(agents, "NavigationLayerColor #00000000");
 });
 
@@ -1212,7 +1269,9 @@ Run("Pages use unified header surfaces and page-level scrolling", () =>
 
     Contains(tokens, "PageHeaderBorderStyle");
     Contains(tokens, "PageHeaderMargin");
-    Contains(tokens, "<Thickness x:Key=\"PageHeaderPadding\">0,20,0,18</Thickness>");
+    Contains(tokens, "<Thickness x:Key=\"PageHeaderPadding\">0,8,0,20</Thickness>");
+    NotContains(tokens, "PageHeaderRowSpacing");
+    Contains(tokens, "PageContentMargin");
     Contains(tokens, "PageScrollContentPadding");
     Contains(tokens, """
     <Style x:Key="PageHeaderBorderStyle" TargetType="Border">
@@ -1234,6 +1293,25 @@ Run("Pages use unified header surfaces and page-level scrolling", () =>
     NotContains(cloudflarePage, "<ScrollViewer Grid.Row=\"2\"");
 });
 
+Run("Numeris logo control draws the same paths as the SVG source", () =>
+{
+    var root = FindRepositoryRoot();
+    var svg = File.ReadAllText(Path.Combine(root, "Numeris", "Assets", "Logo", "numeris-logo.svg"));
+    var control = File.ReadAllText(Path.Combine(root, "Numeris", "Controls", "NumerisLogo.xaml"));
+    var svgPaths = ProgramInputs.SvgPathPattern().Matches(svg).Select(match => match.Groups[1].Value).ToArray();
+    var xamlPaths = ProgramInputs.XamlPathPattern().Matches(control).Select(match => match.Groups[1].Value).ToArray();
+    Equal("4", svgPaths.Length.ToString());
+    Equal(string.Join("|", svgPaths), string.Join("|", xamlPaths));
+    foreach (var page in ProgramInputs.Vector2)
+    {
+        var xaml = File.ReadAllText(Path.Combine(root, "Numeris", "Views", $"{page}.xaml"));
+        Contains(xaml, "<controls:NumerisLogo IsAnimating=\"{x:Bind helpers:BusyState.IsBusy(ViewModel.CanRefresh), Mode=OneWay}\"");
+        NotContains(xaml, "<ProgressRing IsActive=\"{x:Bind ViewModel.IsLoading, Mode=OneWay}\"");
+    }
+    Contains(File.ReadAllText(Path.Combine(root, "Numeris", "MainWindow.xaml")), "<controls:NumerisLogo Width=\"{StaticResource AppTitleLogoSize}\"");
+    Contains(File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "ChartTheme.cs")), "EmptyStateLogoStyle");
+});
+
 Run("Overview charts use a shared Fluent chart theme", () =>
 {
     var root = FindRepositoryRoot();
@@ -1247,8 +1325,11 @@ Run("Overview charts use a shared Fluent chart theme", () =>
     var dashboardXaml = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml"));
     var chartTheme = File.ReadAllText(chartThemePath);
 
-    Contains(dashboardPage, "ChartTheme.CreateCartesianChart()");
-    Contains(dashboardPage, "ChartTheme.CreateChartSurface(chart)");
+    Contains(dashboardPage, "ChartTheme.AttachChart(PageChartHost, bars: false)");
+    Contains(dashboardPage, "ChartTheme.ApplyData(");
+    Contains(chartTheme, "public static CartesianChart AttachChart(Border host, bool bars)");
+    Contains(chartTheme, "CreateChartSurface(chart)");
+    Contains(chartTheme, "CreateEmptyState()");
     Contains(dashboardXaml, "ChartCardGrid");
     Contains(chartTheme, "new SolidColorPaint(ChartPalette.GridLine)");
     Contains(chartTheme, "new SolidColorPaint(ChartPalette.AxisText)");
@@ -1262,39 +1343,48 @@ Run("Overview charts use a shared Fluent chart theme", () =>
     NotContains(chartTheme, "DrawMarginFrame = new DrawMarginFrame");
 });
 
-Run("Overview promotes traffic as a matte bar hero", () =>
+Run("Overview leads with a portfolio hero, sites and top pages", () =>
 {
     var root = FindRepositoryRoot();
     var dashboardPage = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml"));
     var dashboardCode = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml.cs"));
     var dashboardViewModel = File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "DashboardViewModel.cs"));
-    var tokens = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "Tokens.xaml"));
+    var chartTheme = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "ChartTheme.cs"));
 
     Contains(dashboardPage, "x:Name=\"TrafficHeroCard\"");
-    Contains(dashboardPage, "Text=\"Daily visitors (sum)\"");
     Contains(dashboardPage, "Text=\"{x:Bind ViewModel.VisitorsTotal, Mode=OneWay}\"");
+    Contains(dashboardPage, "Style=\"{StaticResource HeroValueTextStyle}\"");
     Contains(dashboardPage, "<controls:DeltaBadge");
     Contains(dashboardPage, "Value=\"{x:Bind ViewModel.VisitorsChangeValue, Mode=OneWay}\"");
-    Contains(dashboardPage, "x:Name=\"KpiGrid\"");
-    Contains(dashboardPage, "Label=\"Google Clicks\"");
-    Contains(dashboardPage, "Label=\"Bing Clicks\"");
-    Contains(dashboardPage, "Label=\"Web Vitals\"");
-    Contains(dashboardPage, "Label=\"PageSpeed Mobile\"");
-    Contains(dashboardPage, "x:Name=\"StatusStrip\"");
-    NotContains(dashboardPage, "Label=\"Visitors\"");
+    Contains(dashboardPage, "x:Name=\"AttentionCard\"");
+    Contains(dashboardPage, "x:Name=\"SitesCard\"");
+    Contains(dashboardPage, "ItemsSource=\"{x:Bind ViewModel.Sites, Mode=OneWay}\"");
+    Contains(dashboardPage, "x:Name=\"TopPagesCard\"");
+    Contains(dashboardPage, "ItemsSource=\"{x:Bind ViewModel.TopPages, Mode=OneWay}\"");
+    Contains(dashboardPage, "x:Name=\"PageDetailPanel\"");
+    Contains(dashboardPage, "Visibility=\"{x:Bind PageDetail.IsOpen, Mode=OneWay}\"");
+    Contains(dashboardPage, "<KeyboardAccelerator Key=\"Escape\" />");
+    NotContains(dashboardPage, "x:Name=\"KpiGrid\"");
+    NotContains(dashboardPage, "x:Name=\"StatusStrip\"");
+    // Hero ja huomiolista ensin, sitten sivustot ja lopuksi sivut.
+    var order = ProgramInputs.OverviewCardOrder
+        .Select(name => dashboardPage.IndexOf(name, StringComparison.Ordinal)).ToArray();
+    if (!(order[0] < order[1] && order[1] < order[2]))
+    {
+        throw new InvalidOperationException("Overview must show the hero, then sites, then top pages");
+    }
 
-    Contains(dashboardCode, "BuildBarChart(ref _trafficChart, TrafficChartHost)");
-    Contains(dashboardCode, "ChartTheme.CreateBarChartSurface(chart)");
+    Contains(dashboardCode, "ChartTheme.AttachChart(TrafficChartHost, bars: false)");
+    Contains(dashboardCode, "ChartTheme.AttachChart(PageChartHost, bars: false)");
+    Contains(dashboardCode, "PageDetail.OpenAsync(page.Domain, page.Path)");
+    Contains(dashboardCode, "ViewModel.ToggleSite(site.Domain)");
 
-    Contains(dashboardViewModel, "ChartTheme.CreateMatteColumnSeries(\"Visitors\"");
-    Contains(dashboardViewModel, "HighlightIndex(rows)");
-    Contains(dashboardViewModel, "private static int? HighlightIndex(List<TrafficDay> rows)");
-    Contains(dashboardViewModel, "rows[^1].UniqueVisitors");
-    NotContains(dashboardViewModel, "Name = \"Pageviews\"");
-
-    Contains(tokens, "StatusStripBorderStyle");
-    Contains(tokens, "<Setter Property=\"Background\" Value=\"Transparent\" />");
-    Contains(tokens, "<Setter Property=\"BorderThickness\" Value=\"0,1,0,0\" />");
+    Contains(dashboardViewModel, "ChartTheme.CreateComparisonLineSeries(\"Previous period\"");
+    Contains(dashboardViewModel, "DateSeries.ShiftDays(dates, -days)");
+    Contains(dashboardViewModel, "DateSeries.ContinuousDates");
+    Contains(dashboardViewModel, "PortfolioRepository");
+    Contains(chartTheme, "PathEffect = new DashEffect(");
+    NotContains(dashboardViewModel, "SqliteDatabase");
 });
 
 Run("ChartTheme centralizes matte LiveCharts column styling", () =>
@@ -1304,18 +1394,20 @@ Run("ChartTheme centralizes matte LiveCharts column styling", () =>
 
     Contains(chartTheme, "CreateMatteColumnSeries<T>(string name, IReadOnlyList<T> values, int? highlightIndex = null)");
     Contains(chartTheme, "CreateMutedColumnSeries<T>");
-    Contains(chartTheme, "CreateHighlightColumnSeries<T>");
-    Contains(chartTheme, "CreateMatteBarFill");
-    Contains(chartTheme, "CreateHighlightBarFill");
+    Contains(chartTheme, "CreateVolumeSeries<T>");
+    Contains(chartTheme, "CreateLineSeries<T>");
+    Contains(chartTheme, "IsDense(values.Count)");
+    Contains(chartTheme, "new SolidColorPaint(ChartPalette.BarNeutral)");
+    Contains(chartTheme, "new SolidColorPaint(ChartPalette.BarHighlight)");
+    Contains(chartTheme, "new SolidColorPaint(ChartPalette.BarMuted)");
+    Contains(chartTheme, "YToolTipLabelFormatter");
+    Contains(chartTheme, "axis.Labeler = DisplayFormat.AxisNumber");
+    // Aluetäytön häivytys on ainoa sallittu gradientti, ja se elää ChartThemessä.
     Contains(chartTheme, "LinearGradientPaint");
     Contains(chartTheme, "new SKPoint(0.5f, 0f)");
     Contains(chartTheme, "new SKPoint(0.5f, 1f)");
-    Contains(chartTheme, "ChartPalette.BarNeutralTop");
-    Contains(chartTheme, "ChartPalette.BarNeutralMid");
-    Contains(chartTheme, "ChartPalette.BarNeutralBottom");
-    Contains(chartTheme, "ChartPalette.BarHighlightTop");
-    Contains(chartTheme, "ChartPalette.BarHighlightMid");
-    Contains(chartTheme, "ChartPalette.BarHighlightBottom");
+    NotContains(chartTheme, "CreateMatteBarFill");
+    NotContains(chartTheme, "BarNeutralTop");
     Contains(chartTheme, "PointMeasured +=");
     Contains(chartTheme, "point.Index == highlightIndex.Value");
     Contains(chartTheme, "StyleColumnSeries<T>");
@@ -1336,16 +1428,21 @@ Run("Overview KPI and status surfaces carry context instead of empty boxes", () 
     var root = FindRepositoryRoot();
     var dashboardPage = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml"));
     var kpiCard = File.ReadAllText(Path.Combine(root, "Numeris", "Controls", "KpiCard.xaml"));
+    var kpiCardCode = File.ReadAllText(Path.Combine(root, "Numeris", "Controls", "KpiCard.xaml.cs"));
     var tokens = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "Tokens.xaml"));
 
     Contains(kpiCard, "MetricContent");
     Contains(kpiCard, "Detail");
+    Contains(kpiCardCode, "SurfaceStyleProperty");
     Contains(dashboardPage, "x:Name=\"TrafficHeroCard\"");
-    Contains(dashboardPage, "Detail=\"{x:Bind ViewModel.ClicksDetail, Mode=OneWay}\"");
-    Contains(dashboardPage, "Label=\"Bing Clicks\"");
-    Contains(dashboardPage, "Label=\"Web Vitals\"");
-    Contains(dashboardPage, "Label=\"PageSpeed Mobile\"");
-    Contains(dashboardPage, "StatusValueTextBlockStyle");
+    Contains(dashboardPage, "Label=\"Search clicks\"");
+    Contains(dashboardPage, "Detail=\"{x:Bind ViewModel.SearchClicksDetail, Mode=OneWay}\"");
+    Contains(dashboardPage, "Label=\"Indexed pages\"");
+    Contains(dashboardPage, "Label=\"Uptime\"");
+    Contains(dashboardPage, "SurfaceStyle=\"{StaticResource KpiFlatSurfaceStyle}\"");
+    Contains(dashboardPage, "SurfaceStyle=\"{StaticResource KpiTileSurfaceStyle}\"");
+    Contains(tokens, "x:Key=\"KpiFlatSurfaceStyle\"");
+    Contains(tokens, "x:Key=\"KpiTileSurfaceStyle\"");
     Contains(tokens, "StatusValueTextBlockStyle");
     NotContains(kpiCard, "AccentIndicator");
     NotContains(dashboardPage, "StatusValueBadgeBorderStyle");
@@ -1407,11 +1504,92 @@ Run("English UI uses English-facing numeric formatting", () =>
     var root = FindRepositoryRoot();
     var dashboardViewModel = File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "DashboardViewModel.cs"));
     var kpiCardCode = File.ReadAllText(Path.Combine(root, "Numeris", "Controls", "KpiCard.xaml.cs"));
+    var displayFormat = File.ReadAllText(Path.Combine(root, "Numeris", "Helpers", "DisplayFormat.cs"));
+    var horizontalBars = File.ReadAllText(Path.Combine(root, "Numeris", "Controls", "HorizontalBars.xaml.cs"));
 
-    Contains(dashboardViewModel, "EnglishCulture");
+    Contains(displayFormat, "CultureInfo.GetCultureInfo(\"en-US\")");
+    Contains(dashboardViewModel, "DisplayFormat.Number(summary.VisitorsTotal)");
     Contains(dashboardViewModel, "CultureInfo.InvariantCulture");
+    Contains(horizontalBars, "DisplayFormat.Number(row.Value)");
+    NotContains(horizontalBars, "CultureInfo.CurrentCulture");
     Contains(kpiCardCode, "CultureInfo.InvariantCulture");
     Contains(kpiCardCode, "ChangeTooltip");
+
+    // Näkyvät numerot ja päivät ovat samaa en-US-muotoa käyttöjärjestelmän kielestä riippumatta.
+    Equal("41,993", Numeris.Helpers.DisplayFormat.Number(41993));
+    Equal("14.9%", Numeris.Helpers.DisplayFormat.Percent(0.149));
+    Equal("1.6k", Numeris.Helpers.DisplayFormat.Compact(1600));
+    Equal("Sep 24", Numeris.Helpers.DisplayFormat.ShortDate("2026-09-24"));
+    Equal("5aa0a9…8dae", Numeris.Helpers.DisplayFormat.ShortId("5aa0a952c8ac11fe7f0a505aff498dae"));
+    Equal("/sv/artiklar/", Numeris.Helpers.DisplayFormat.PathFromUrl("https://knittoolsapp.com/sv/artiklar/"));
+    Equal("LCP", Numeris.Helpers.DisplayFormat.MetricLabel("largest_contentful_paint"));
+    Equal("Mobile", Numeris.Helpers.DisplayFormat.DeviceLabel("PHONE"));
+    Equal("Crawl stats", Numeris.Helpers.DisplayFormat.BingMethodLabel("GetCrawlStats"));
+    Equal("Url inspection status", Numeris.Helpers.DisplayFormat.BingMethodLabel("GetUrlInspectionStatus"));
+    Equal("1", Numeris.Helpers.DisplayFormat.AxisNumber(1.0));
+    Equal("1.25", Numeris.Helpers.DisplayFormat.AxisNumber(1.25));
+    Equal("-0.25", Numeris.Helpers.DisplayFormat.AxisNumber(-0.25));
+    Equal("", Numeris.Helpers.DisplayFormat.AxisNumber(double.NaN));
+    Equal("Direct", Numeris.Helpers.DisplayFormat.Referrer(""));
+    Equal("All domains", Numeris.Helpers.DisplayFormat.DomainLabel("all"));
+});
+
+Run("Relative dates change labels at the documented time boundaries", () =>
+{
+    var now = new DateTimeOffset(new DateTime(2026, 10, 10, 12, 0, 0, DateTimeKind.Local));
+    Equal("just now", Numeris.Helpers.DisplayFormat.Relative(now.AddSeconds(-59), now));
+    Equal("1 min ago", Numeris.Helpers.DisplayFormat.Relative(now.AddMinutes(-1), now));
+    Equal("59 min ago", Numeris.Helpers.DisplayFormat.Relative(now.AddMinutes(-59), now));
+    Equal("1 h ago", Numeris.Helpers.DisplayFormat.Relative(now.AddHours(-1), now));
+    Equal("23 h ago", Numeris.Helpers.DisplayFormat.Relative(now.AddHours(-23), now));
+    Equal("yesterday", Numeris.Helpers.DisplayFormat.Relative(now.AddDays(-1), now));
+    Equal("yesterday", Numeris.Helpers.DisplayFormat.Relative(now.AddHours(-47), now));
+    Equal("2 days ago", Numeris.Helpers.DisplayFormat.Relative(now.AddDays(-2), now));
+    Equal("13 days ago", Numeris.Helpers.DisplayFormat.Relative(now.AddDays(-13), now));
+    Equal("Sep 26, 2026", Numeris.Helpers.DisplayFormat.Relative(now.AddDays(-14), now));
+    Equal("Oct 10, 2026, 12:01", Numeris.Helpers.DisplayFormat.Relative(now.AddMinutes(1), now));
+    Equal("2 days ago", Numeris.Helpers.DisplayFormat.Relative(now.AddDays(-2).ToString("O"), now));
+    Equal("Oct 8, 2026", Numeris.Helpers.DisplayFormat.Date("2026-10-08"));
+    Equal("unknown date", Numeris.Helpers.DisplayFormat.Date("unknown date"));
+    Equal("unknown date", Numeris.Helpers.DisplayFormat.Relative("unknown date", now));
+    Equal(Numeris.Helpers.DisplayFormat.Missing, Numeris.Helpers.DisplayFormat.Relative(null, now));
+});
+
+Run("Performance labels preserve score thresholds and missing data", () =>
+{
+    Equal("No data", Numeris.Helpers.DisplayFormat.ScoreRating(null));
+    Equal("Poor", Numeris.Helpers.DisplayFormat.ScoreRating(0.499));
+    Equal("Needs work", Numeris.Helpers.DisplayFormat.ScoreRating(0.5));
+    Equal("Needs work", Numeris.Helpers.DisplayFormat.ScoreRating(0.899));
+    Equal("Good", Numeris.Helpers.DisplayFormat.ScoreRating(0.9));
+    Equal("Good", Numeris.Helpers.DisplayFormat.ScoreRating(1.0));
+    Equal("Pass", Numeris.Helpers.DisplayFormat.VitalsStatus("Pass"));
+    Equal("Needs work", Numeris.Helpers.DisplayFormat.VitalsStatus("Warn"));
+    Equal("Fail", Numeris.Helpers.DisplayFormat.VitalsStatus("Fail"));
+    Equal(Numeris.Helpers.DisplayFormat.Missing, Numeris.Helpers.DisplayFormat.VitalsStatus(null));
+    Equal(Numeris.Helpers.DisplayFormat.Missing, Numeris.Helpers.DisplayFormat.VitalsStatus("unknown"));
+    Equal("LCP", Numeris.Helpers.DisplayFormat.MetricLabel("largest_contentful_paint"));
+    Equal("INP", Numeris.Helpers.DisplayFormat.MetricLabel("interaction_to_next_paint"));
+    Equal("CLS", Numeris.Helpers.DisplayFormat.MetricLabel("cumulative_layout_shift"));
+    Equal("FCP", Numeris.Helpers.DisplayFormat.MetricLabel("first_contentful_paint"));
+    Equal("TTFB", Numeris.Helpers.DisplayFormat.MetricLabel("experimental_time_to_first_byte"));
+    Equal(Numeris.Helpers.DisplayFormat.Missing, Numeris.Helpers.DisplayFormat.MetricLabel(null));
+    Equal(Numeris.Helpers.DisplayFormat.Missing, Numeris.Helpers.DisplayFormat.MetricLabel(""));
+    Equal("Future metric", Numeris.Helpers.DisplayFormat.MetricLabel("future_metric"));
+    Equal("Future metric", Numeris.Helpers.DisplayFormat.MetricName("future_metric"));
+});
+
+Run("Visible UI text never uses dot separators between words", () =>
+{
+    var root = FindRepositoryRoot();
+    foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "Numeris"), "*.*", SearchOption.AllDirectories)
+        .Where(file => (file.EndsWith(".xaml", StringComparison.Ordinal) || file.EndsWith(".cs", StringComparison.Ordinal))
+            && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+            && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)))
+    {
+        NotContains(File.ReadAllText(file), " · ");
+        NotContains(File.ReadAllText(file), " • ");
+    }
 });
 
 Run("Overview controls use user-facing period labels and polished health states", () =>
@@ -1437,7 +1615,7 @@ Run("Overview controls use user-facing period labels and polished health states"
     var periodSelectorCode = File.ReadAllText(periodSelectorCodePath);
 
     Contains(dashboardPage, "LastSyncText");
-    Contains(dashboardPage, "PageSpeed mobile");
+    Contains(dashboardPage, "ViewModel.UptimeDetail");
     Contains(periodModel, "ShortLabel");
     Contains(periodModel, "DisplayLabel");
     Contains(periodModel, "Last 7 days");
@@ -1502,10 +1680,11 @@ Run("Dashboard chart colors come from the shared visual palette", () =>
     var palette = File.ReadAllText(palettePath);
     Contains(palette, "NumerisAccentColor");
     Contains(palette, "ChartSecondaryColor");
-    Contains(palette, "ChartPanelColor");
+    Contains(palette, "ChartTertiaryColor");
     Contains(palette, "NumerisTextTertiaryColor");
+    Contains(palette, "public static SKColor Series(int index)");
     Contains(dashboardViewModel, "ChartPalette.Accent");
-    Contains(dashboardViewModel, "ChartPalette.Secondary");
+    Contains(File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "PageDetailViewModel.cs")), "ChartPalette.Secondary");
     NotContains(dashboardViewModel, "SKColor.Parse(\"#D9A24E\")");
     NotContains(dashboardViewModel, "SKColor.Parse(\"#C97B6A\")");
 });
@@ -1517,19 +1696,14 @@ Run("ChartPalette exposes matte bar and delta colors from tokens", () =>
     var chartTheme = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "ChartTheme.cs"));
     var viewModelDir = Path.Combine(root, "Numeris", "ViewModels");
 
-    Contains(palette, "BarNeutralTop => FromResource(\"ChartBarNeutralTopColor\"");
-    Contains(palette, "BarNeutralMid => FromResource(\"ChartBarNeutralMidColor\"");
-    Contains(palette, "BarNeutralBottom => FromResource(\"ChartBarNeutralBottomColor\"");
-    Contains(palette, "BarHighlightTop => FromResource(\"ChartBarHighlightTopColor\"");
-    Contains(palette, "BarHighlightMid => FromResource(\"ChartBarHighlightMidColor\"");
-    Contains(palette, "BarHighlightBottom => FromResource(\"ChartBarHighlightBottomColor\"");
-    Contains(palette, "BarCap => FromResource(\"ChartBarCapColor\"");
-    Contains(palette, "ReferenceLine => FromResource(\"ChartReferenceLineColor\"");
+    Contains(palette, "BarNeutral => FromResource(\"ChartBarNeutralColor\"");
+    Contains(palette, "BarMuted => FromResource(\"ChartBarMutedColor\"");
+    Contains(palette, "BarHighlight => FromResource(\"ChartBarHighlightColor\"");
     Contains(palette, "PositiveDelta => FromResource(\"PositiveDeltaColor\"");
     Contains(palette, "NegativeDelta => FromResource(\"NegativeDeltaColor\"");
     Contains(palette, "NeutralDelta => FromResource(\"NeutralDeltaColor\"");
-    Contains(chartTheme, "ChartPalette.BarNeutralTop");
-    Contains(chartTheme, "ChartPalette.BarHighlightMid");
+    Contains(chartTheme, "ChartPalette.BarNeutral");
+    Contains(chartTheme, "ChartPalette.BarHighlight");
     NotContains(chartTheme, "GetColor(\"ChartBar");
 
     foreach (var file in Directory.EnumerateFiles(viewModelDir, "*.cs", SearchOption.AllDirectories))
@@ -1600,15 +1774,15 @@ Run("Cloudflare volume charts use the shared matte bar style", () =>
     var cloudflareCode = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "CloudflarePage.xaml.cs"));
     var cloudflareViewModel = File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "CloudflareViewModel.cs"));
 
-    Contains(cloudflareViewModel, "ChartTheme.CreateMatteColumnSeries(\"Visitors\"");
-    Contains(cloudflareViewModel, "ChartTheme.CreateMutedColumnSeries(\"Pageviews\"");
-    Contains(cloudflareViewModel, "ChartTheme.CreateMatteColumnSeries(\"Threats\"");
-    Contains(cloudflareViewModel, "ChartTheme.CreateMatteColumnSeries(\"Visits\"");
-    Contains(cloudflareViewModel, "ChartTheme.CreateMutedColumnSeries(\"Page views\"");
-    Contains(cloudflareViewModel, "private static int? HighlightIndex(long[] values)");
-    Contains(cloudflareViewModel, "private static int? LargestValueIndex(long[] values)");
-    Contains(cloudflareViewModel, "HighlightIndex(visitors)");
-    Contains(cloudflareViewModel, "LargestValueIndex(threats)");
+    Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Visitors\", visitors, SeriesEmphasis.Primary");
+    Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Pageviews\", pageviews, SeriesEmphasis.Secondary");
+    Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Threats\", threats, SeriesEmphasis.Primary");
+    Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Visits\", visits, SeriesEmphasis.Primary");
+    Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Page views\", pageViews, SeriesEmphasis.Secondary");
+    // Korostus osuu aina viimeisimpään mitattuun päivään, ei vaihtele sivuittain.
+    Contains(cloudflareViewModel, "DateSeries.LatestIndex(visitors)");
+    Contains(cloudflareViewModel, "DateSeries.LatestIndex(threats)");
+    NotContains(cloudflareViewModel, "LargestValueIndex");
     Contains(cloudflareViewModel, "StatusCodeGroup.Success => ChartPalette.Success.WithAlpha");
     Contains(cloudflareViewModel, "StatusCodeGroup.Redirect => ChartPalette.Muted.WithAlpha");
     Contains(cloudflareViewModel, "StatusCodeGroup.ClientError => ChartPalette.Warning.WithAlpha");
@@ -1618,11 +1792,11 @@ Run("Cloudflare volume charts use the shared matte bar style", () =>
     NotContains(cloudflareViewModel, "CreateLine(\"Threats\"");
     NotContains(cloudflareViewModel, "CreateLine(\"Visits\"");
 
-    Contains(cloudflareCode, "BuildBarChart(ref _trafficChart, TrafficChartHost)");
-    Contains(cloudflareCode, "BuildBarChart(ref _securityChart, SecurityChartHost)");
-    Contains(cloudflareCode, "BuildBarChart(ref _statusChart, StatusChartHost)");
-    Contains(cloudflareCode, "BuildBarChart(ref _waChart, WaChartHost)");
-    Contains(cloudflareCode, "ChartTheme.CreateBarChartSurface(chart)");
+    Contains(cloudflareCode, "ChartTheme.AttachChart(TrafficChartHost, bars: true)");
+    Contains(cloudflareCode, "ChartTheme.AttachChart(SecurityChartHost, bars: true)");
+    Contains(cloudflareCode, "ChartTheme.AttachChart(StatusChartHost, bars: true)");
+    Contains(cloudflareCode, "ChartTheme.AttachChart(WaChartHost, bars: true)");
+    NotContains(cloudflareCode, "private static void BuildBarChart");
 
     Contains(cloudflarePage, "x:Name=\"TrafficCountryBars\"");
     Contains(cloudflarePage, "Items=\"{x:Bind ViewModel.TrafficPages, Mode=OneWay}\"");
@@ -1672,7 +1846,7 @@ Run("HorizontalBars rerenders when observable item collections change", () =>
     Contains(horizontalBars, "bars.Render();");
 });
 
-Run("HorizontalBars renders matte gradient bars with optional top highlight", () =>
+Run("HorizontalBars renders flat matte bars with optional top highlight", () =>
 {
     var root = FindRepositoryRoot();
     var horizontalBars = File.ReadAllText(Path.Combine(root, "Numeris", "Controls", "HorizontalBars.xaml.cs"));
@@ -1684,15 +1858,12 @@ Run("HorizontalBars renders matte gradient bars with optional top highlight", ()
     Contains(horizontalBars, "public bool Compact");
     NotContains(horizontalBars, "ValueFormatProperty");
 
-    Contains(horizontalBars, "CreateBarFill(isHighlight)");
-    Contains(horizontalBars, "new LinearGradientBrush");
-    Contains(horizontalBars, "new GradientStop");
-    Contains(horizontalBars, "StartPoint = new Point(0, 0.5)");
-    Contains(horizontalBars, "EndPoint = new Point(1, 0.5)");
-    Contains(horizontalBars, "ChartBarHighlightTopColor");
-    Contains(horizontalBars, "ChartBarNeutralTopColor");
-    Contains(horizontalBars, "ChartBarNeutralMidColor");
-    Contains(horizontalBars, "ChartBarNeutralBottomColor");
+    Contains(horizontalBars, "Fill = isHighlight ? highlightFill : neutralFill");
+    Contains(horizontalBars, "ThemeResources.Brush(\"ChartBarNeutralBrush\")");
+    Contains(horizontalBars, "ThemeResources.Brush(\"ChartBarHighlightBrush\")");
+    Contains(horizontalBars, "ToolTipService.SetToolTip(label, row.Label)");
+    NotContains(horizontalBars, "LinearGradientBrush");
+    NotContains(horizontalBars, "GradientStop");
     Contains(horizontalBars, "row.Value == max");
     Contains(horizontalBars, "HighlightTopValue");
     Contains(horizontalBars, "NumerisTextSecondaryBrush");
@@ -1724,9 +1895,13 @@ Run("Cloudflare status codes are summarized into understandable HTTP groups", ()
     var insight = CloudflareViewModel.BuildStatusCodeInsight(rows);
 
     Equal("86.6%", insight.SuccessRateText);
-    Equal("45 (3.9%)", insight.ClientErrorsText);
-    Equal("10 (0.9%)", insight.ServerErrorsText);
-    Equal("404 Not Found - 25 requests", insight.TopIssueText);
+    Equal("45", insight.ClientErrorsText);
+    Equal("3.9% of requests", insight.ClientErrorsShareText);
+    Equal("10", insight.ServerErrorsText);
+    Equal("0.9% of requests", insight.ServerErrorsShareText);
+    Equal("404", insight.TopIssueText);
+    Equal("Not Found, 25 requests", insight.TopIssueDetailText);
+    Equal("May 1", insight.Labels[0]);
     Equal("2xx Success", insight.Groups[0].Label);
     Equal("3xx Redirects", insight.Groups[1].Label);
     Equal("4xx Client errors", insight.Groups[2].Label);
@@ -1743,8 +1918,9 @@ Run("Cloudflare status codes tab explains numbers instead of exposing a raw code
     var cloudflareViewModel = File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "CloudflareViewModel.cs"));
     var chartPalette = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "ChartPalette.cs"));
 
-    Contains(cloudflarePage, "Text=\"HTTP responses by status group\"");
-    Contains(cloudflarePage, "Text=\"Top status codes\"");
+    Contains(cloudflarePage, "Title=\"HTTP responses by status group\"");
+    Contains(cloudflarePage, "Title=\"Top status codes\"");
+    Contains(cloudflarePage, "StatusTopIssueDetailText");
     Contains(cloudflarePage, "StatusTopCodes");
     Contains(cloudflarePage, "StatusSuccessRateText");
     Contains(cloudflarePage, "StatusTopIssueText");
@@ -1787,10 +1963,12 @@ Run("Bing page uses shared visual surfaces and chart palette", () =>
     Contains(bingPage, "Style=\"{StaticResource ChartCardBorderStyle}\"");
     Contains(bingPage, "Style=\"{StaticResource ContentCardBorderStyle}\"");
     Contains(bingPage, "Style=\"{StaticResource DataListViewStyle}\"");
-    Contains(bingPageCode, "ChartTheme.CreateCartesianChart()");
-    Contains(bingPageCode, "ChartTheme.CreateBarChartSurface(chart)");
-    Contains(bingViewModel, "ChartTheme.CreateMatteColumnSeries(\"Clicks\"");
-    Contains(bingViewModel, "ChartTheme.CreateMutedColumnSeries(\"Impressions\"");
+    Contains(bingPage, "<controls:KpiCard");
+    Contains(bingPage, "Converter={StaticResource PercentConverter}");
+    Contains(bingPage, "Converter={StaticResource BingMethodLabelConverter}");
+    Contains(bingPageCode, "ChartTheme.AttachChart(TrafficChartHost, bars: false)");
+    Contains(bingViewModel, "ChartTheme.CreateLineSeries(\"Clicks\", dailyClicks, ChartPalette.Accent");
+    Contains(bingViewModel, "ChartTheme.CreateLineSeries(\"Impressions\", dailyImpressions, ChartPalette.Secondary");
     NotContains(bingViewModel, "SKColor.Parse(\"#D9A24E\")");
 });
 
@@ -1804,12 +1982,14 @@ Run("Performance page uses shared visual surfaces and chart palette", () =>
     Contains(performancePage, "Style=\"{StaticResource PageTitleTextBlockStyle}\"");
     Contains(performancePage, "Style=\"{StaticResource TopTabSelectorBarStyle}\"");
     Contains(performancePage, "Style=\"{StaticResource ChartCardBorderStyle}\"");
-    Contains(performancePage, "Style=\"{StaticResource ContentCardBorderStyle}\"");
+    Contains(performancePage, "<controls:KpiCard");
     Contains(performancePage, "Style=\"{StaticResource DataListViewStyle}\"");
-    Contains(performancePageCode, "ChartTheme.CreateCartesianChart()");
-    Contains(performancePageCode, "ChartTheme.CreateChartSurface(chart)");
+    Contains(performancePage, "Converter={StaticResource MetricLabelConverter}");
+    Contains(performancePage, "Converter={StaticResource DeviceLabelConverter}");
+    Contains(performancePageCode, "ChartTheme.AttachChart(CruxChartHost, bars: false)");
+    Contains(performancePageCode, "SelectOption.CruxMetrics");
     Contains(performanceViewModel, "ChartPalette.Accent");
-    Contains(performanceViewModel, "ChartTheme.CreateMutedColumnSeries(\"Desktop\"");
+    Contains(performanceViewModel, "ChartTheme.CreateLineSeries(\"Desktop\"");
     NotContains(performanceViewModel, "SKColor.Parse(\"#D9A24E\")");
 });
 
@@ -1853,8 +2033,8 @@ Run("matte action button styling is centralized for all regular buttons", () =>
 
     Contains(tokens, "PrimaryActionButtonStyle");
     Contains(tokens, "TargetType=\"Button\" BasedOn=\"{StaticResource PrimaryActionButtonStyle}\"");
-    Contains(tokens, "MatteButtonSurfaceColor");
-    Contains(tokens, "#FF222526");
+    Contains(tokens, "<StaticResource x:Key=\"MatteButtonSurfaceBrush\" ResourceKey=\"ControlSurfaceBrush\" />");
+    Contains(tokens, "RowDeleteButtonStyle");
     Contains(tokens, "AccentActionButtonStyle");
     Contains(tokens, "NumerisAccentForegroundBrush");
     Contains(tokens, "<ControlTemplate TargetType=\"Button\">");
@@ -1894,7 +2074,7 @@ Run("Sources page uses accent actions only for committed source changes", () =>
     Contains(sourcesPage, "Content=\"Delete\" Click=\"DeleteBingButton_Click\" IsEnabled=\"{x:Bind ViewModel.Bing.CanRun, Mode=OneWay}\" Style=\"{StaticResource DangerActionButtonStyle}\"");
 });
 
-Run("Report volume charts use matte bars without forcing continuous metrics", () =>
+Run("Report charts share attach helpers and use lines for continuous trends", () =>
 {
     var root = FindRepositoryRoot();
     var searchCode = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "SearchConsolePage.xaml.cs"));
@@ -1906,29 +2086,27 @@ Run("Report volume charts use matte bars without forcing continuous metrics", ()
     var healthCode = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "HealthPage.xaml.cs"));
     var healthViewModel = File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "HealthViewModel.cs"));
 
-    Contains(searchViewModel, "ChartTheme.CreateMatteColumnSeries(device");
-    NotContains(searchViewModel, "series.Add(CreateLine(dev");
-    Contains(searchCode, "BuildChart(ref _overviewChart, OverviewChartHost)");
-    Contains(searchCode, "BuildBarChart(ref _devicesChart, DevicesChartHost)");
+    // Laskettavat määrät ovat palkkeja; jatkuvat mittarit (CTR-trendit, pisteet, vasteajat) viivoja.
+    Contains(searchViewModel, "ChartPalette.Series(index)");
+    Contains(searchViewModel, "DisplayFormat.DeviceLabel(device.Device)");
+    Contains(searchCode, "ChartTheme.AttachChart(OverviewChartHost, bars: false)");
+    Contains(searchCode, "ChartTheme.AttachChart(DevicesChartHost, bars: false)");
 
+    Contains(bingViewModel, "ChartTheme.CreateLineSeries(\"Clicks\"");
+    Contains(bingViewModel, "ChartTheme.CreateLineSeries(\"Impressions\"");
+    Contains(bingCode, "ChartTheme.AttachChart(TrafficChartHost, bars: false)");
 
-    Contains(bingViewModel, "ChartTheme.CreateMatteColumnSeries(\"Clicks\"");
-    Contains(bingViewModel, "ChartTheme.CreateMutedColumnSeries(\"Impressions\"");
-    NotContains(bingViewModel, "CreateLine(\"Clicks\"");
-    Contains(bingCode, "BuildBarChart(ref _trafficChart, TrafficChartHost)");
-
-    Contains(performanceViewModel, "ChartTheme.CreateMatteColumnSeries(\"Mobile\"");
-    Contains(performanceViewModel, "ChartTheme.CreateMutedColumnSeries(\"Desktop\"");
-    NotContains(performanceViewModel, "CreateScoreLine(\"Mobile\"");
-    Contains(performanceCode, "BuildChart(ref _cruxChart, CruxChartHost)");
-    Contains(performanceCode, "BuildBarChart(ref _pageSpeedChart, PageSpeedChartHost)");
+    Contains(performanceViewModel, "ChartTheme.CreateLineSeries(\"Mobile\"");
+    Contains(performanceViewModel, "ChartTheme.CreateLineSeries(\"Desktop\"");
+    Contains(performanceCode, "ChartTheme.AttachChart(CruxChartHost, bars: false)");
+    Contains(performanceCode, "ChartTheme.AttachChart(PageSpeedChartHost, bars: false)");
 
     Contains(healthViewModel, "ChartTheme.CreateMatteColumnSeries(\"Failed probes\"");
-    Contains(healthViewModel, "new LineSeries<double?>");
-    Contains(healthCode, "BuildChart(ref _responseChart, ResponseChartHost)");
-    Contains(healthCode, "BuildBarChart(ref _incidentsChart, IncidentsChartHost)");
+    Contains(healthViewModel, "ChartTheme.CreateLineSeries(\"Avg response (ms)\"");
+    Contains(healthCode, "ChartTheme.AttachChart(ResponseChartHost, bars: false)");
+    Contains(healthCode, "ChartTheme.AttachChart(IncidentsChartHost, bars: true)");
 
-    Contains(searchCode + bingCode + performanceCode + healthCode, "ChartTheme.CreateBarChartSurface(chart)");
+    NotContains(searchCode + bingCode + performanceCode + healthCode, "private static void BuildBarChart");
 });
 
 Run("Sources page presents integrations as shared settings cards", () =>
@@ -1937,7 +2115,11 @@ Run("Sources page presents integrations as shared settings cards", () =>
     var sourcesPage = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "SourcesPage.xaml"));
 
     Contains(sourcesPage, "Style=\"{StaticResource PageTitleTextBlockStyle}\"");
-    Contains(sourcesPage, "Style=\"{StaticResource ContentCardBorderStyle}\"");
+    Contains(sourcesPage, "Style=\"{StaticResource ProviderExpanderStyle}\"");
+    NotContains(sourcesPage, "Style=\"{StaticResource ContentCardBorderStyle}\"");
+    Contains(sourcesPage, "Style=\"{StaticResource RowDeleteButtonStyle}\"");
+    Contains(sourcesPage, "Converter={StaticResource ShortIdConverter}");
+    Contains(sourcesPage, "<controls:StatusPill");
     Contains(sourcesPage, "HorizontalScrollBarVisibility=\"Disabled\"");
     NotContains(sourcesPage, "MaxWidth=\"980\"");
     Contains(sourcesPage, "<Style TargetType=\"Expander\">");
@@ -1956,7 +2138,7 @@ Run("Sources page groups settings by provider", () =>
     var root = FindRepositoryRoot();
     var sourcesPage = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "SourcesPage.xaml"));
 
-    Equal("3", CountOccurrences(sourcesPage, "Style=\"{StaticResource ContentCardBorderStyle}\"").ToString());
+    Equal("3", CountOccurrences(sourcesPage, "Style=\"{StaticResource ProviderExpanderStyle}\"").ToString());
     Contains(sourcesPage, "Text=\"Cloudflare\"");
     Contains(sourcesPage, "Text=\"Google\"");
     Contains(sourcesPage, "Text=\"Bing\"");
@@ -2149,7 +2331,7 @@ Run("Report layouts use responsive headers, hero spacing, and narrow KPI grids",
     Contains(tokens, "ReportSecondaryChartHeight");
     Contains(tokens, "ReportCompactChartHeight");
     Contains(tokens, "PeriodSelectorMinWidth");
-    Contains(tokens, "ChartCardPadding\">28,22,28,22");
+    Contains(tokens, "ChartCardPadding\">24,20,24,16");
     Contains(periodSelector, "MinWidth=\"{StaticResource PeriodSelectorMinWidth}\"");
 
     foreach (var page in pages)
@@ -2170,13 +2352,9 @@ Run("Report layouts use responsive headers, hero spacing, and narrow KPI grids",
 
     var dashboard = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml"));
     Contains(dashboard, "MinHeight=\"{StaticResource ReportHeroMinHeight}\"");
-    Contains(dashboard, "Style=\"{StaticResource ResponsiveKpiGridStyle}\"");
-    Contains(dashboard, "x:Name=\"GoogleClicksKpi\"");
-    Contains(dashboard, "x:Name=\"BingClicksKpi\"");
-    Contains(dashboard, "x:Name=\"WebVitalsKpi\"");
-    Contains(dashboard, "x:Name=\"PageSpeedKpi\"");
-    Contains(dashboard, "Target=\"WebVitalsKpi.(Grid.Row)\" Value=\"1\"");
-    Contains(dashboard, "Target=\"PageSpeedKpi.(Grid.Row)\" Value=\"1\"");
+    Contains(dashboard, "Target=\"AttentionCard.(Grid.Row)\" Value=\"1\"");
+    Contains(dashboard, "Target=\"HeroStats.Orientation\" Value=\"Horizontal\"");
+    Contains(dashboard, "Target=\"HeroStats.Width\" Value=\"Auto\"");
 
     var cloudflare = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "CloudflarePage.xaml"));
     Contains(cloudflare, "MinHeight=\"{StaticResource ReportHeroChartHeight}\"");
@@ -2208,18 +2386,21 @@ Run("Matte UI test coverage enforces centralized visual resources", () =>
     }
 
     Contains(chartTheme, "CreateMatteColumnSeries<T>");
-    Contains(chartTheme, "CreateMatteBarFill");
-    Contains(chartTheme, "CreateHighlightBarFill");
-    Contains(chartTheme, "CreateVerticalGradient(");
-    Contains(dashboardViewModel, "ChartTheme.CreateMatteColumnSeries(\"Visitors\"");
+    Contains(chartTheme, "CreateAreaFill(");
+    Contains(File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "CloudflareViewModel.cs")), "ChartTheme.CreateVolumeSeries(");
     Contains(kpiCard, "<controls:DeltaBadge");
+    Contains(kpiCard, "<controls:Sparkline");
     Contains(deltaBadgeCode, "PositiveDeltaBrush");
     Contains(deltaBadgeCode, "NegativeDeltaBrush");
     Contains(deltaBadgeCode, "NeutralDeltaBrush");
-    Contains(horizontalBars, "GetBrush(\"HorizontalBarTrackBrush\")");
-    Contains(horizontalBars, "GetBrush(\"NumerisTextSecondaryBrush\")");
-    Contains(horizontalBars, "GetBrush(\"NumerisTextTertiaryBrush\")");
-    Contains(horizontalBars, "GetColor(isHighlight ? \"ChartBarHighlightTopColor\" : \"ChartBarNeutralTopColor\")");
+    Contains(horizontalBars, "ThemeResources.Brush(\"HorizontalBarTrackBrush\")");
+    Contains(horizontalBars, "ThemeResources.Brush(\"NumerisTextSecondaryBrush\")");
+    Contains(horizontalBars, "ThemeResources.Brush(\"NumerisTextTertiaryBrush\")");
+    // Resurssihaku on keskitetty yhteen apuluokkaan eikä kopioitu kontrolleihin.
+    foreach (var code in new[] { horizontalBars, deltaBadgeCode, periodSelectorCode, chartTheme })
+    {
+        NotContains(code, "private static Brush GetBrush(");
+    }
 
     foreach (var page in reportPages)
     {
@@ -2453,8 +2634,16 @@ static string FindRepositoryRoot()
     throw new InvalidOperationException("Repository root not found");
 }
 
-internal static class ProgramInputs
+internal static partial class ProgramInputs
 {
+    [GeneratedRegex("\\sd=\"([^\"]+)\"", RegexOptions.None, 1000)]
+    internal static partial Regex SvgPathPattern();
+
+    [GeneratedRegex("Data=\"([^\"]+)\"", RegexOptions.None, 1000)]
+    internal static partial Regex XamlPathPattern();
+
+    internal static readonly string[] OverviewCardOrder = ["x:Name=\"TrafficHeroCard\"", "x:Name=\"SitesCard\"", "x:Name=\"TopPagesCard\""];
+
     internal static readonly string[] Vector1 = new[]
     {
         "overview-filled.png",
@@ -2501,14 +2690,11 @@ internal static class ProgramInputs
     internal static readonly string[] Vector6 = new[] { "CloudflareViewModel.cs", "SearchConsoleViewModel.cs", "BingViewModel.cs", "PerformanceViewModel.cs" };
     internal static readonly string[] Vector7 = new[]
     {
-        "ChartBarNeutralTopColor",
-        "ChartBarNeutralMidColor",
-        "ChartBarNeutralBottomColor",
-        "ChartBarHighlightTopColor",
-        "ChartBarHighlightMidColor",
-        "ChartBarHighlightBottomColor",
-        "ChartBarCapColor",
-        "ChartReferenceLineColor",
+        "ChartBarNeutralColor",
+        "ChartBarMutedColor",
+        "ChartBarHighlightColor",
+        "ChartSecondaryColor",
+        "ChartTertiaryColor",
         "PositiveDeltaColor",
         "NegativeDeltaColor",
         "NeutralDeltaColor",

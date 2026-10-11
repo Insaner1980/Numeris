@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Web;
 
@@ -6,6 +7,9 @@ namespace Numeris.Helpers;
 
 public sealed partial record SiteIdentity(string Domain, string OriginUrl, string HomePageUrl)
 {
+    private const string RootPagePath = "/";
+    private static readonly char[] PageSuffixSeparators = ['?', '#'];
+
     [GeneratedRegex(
         @"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, 1000)]
@@ -57,6 +61,21 @@ public sealed partial record SiteIdentity(string Domain, string OriginUrl, strin
     public static string NormalizeHomePageUrl(string value)
         => FromDomainOrUrl(value).HomePageUrl;
 
+    /// <summary>
+    /// Sivun tunniste lähteiden välillä: polku ilman queryä ja fragmenttia, kauttaviiva lopussa kuten
+    /// <see cref="NormalizeHttpsPageUrl"/>issa. Hyväksyy täyden URL:n tai pelkän polun.
+    /// </summary>
+    public static string PagePath(string urlOrPath)
+    {
+        var value = urlOrPath.Trim();
+        var path = Uri.TryCreate(value, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri.AbsolutePath
+            : value.Split(PageSuffixSeparators)[0];
+        if (!path.StartsWith('/')) path = RootPagePath + path;
+        if (!path.EndsWith('/') && !path.Split('/')[^1].Contains('.', StringComparison.Ordinal)) path += "/";
+        return path;
+    }
+
     public static string NormalizeHttpsPageUrl(string value)
     {
         var uri = ParseAbsoluteHttpsUrl(value);
@@ -85,12 +104,9 @@ public sealed partial record SiteIdentity(string Domain, string OriginUrl, strin
         {
             throw new ArgumentException("Target URLs must not contain credentials", nameof(value));
         }
-        foreach (var key in HttpUtility.ParseQueryString(uri.Query).AllKeys)
+        if (HttpUtility.ParseQueryString(uri.Query).AllKeys.Any(SecretQueryNames.IsSecret))
         {
-            if (SecretQueryNames.IsSecret(key))
-            {
-                throw new ArgumentException("Target URLs must not contain secret query parameters", nameof(value));
-            }
+            throw new ArgumentException("Target URLs must not contain secret query parameters", nameof(value));
         }
         return uri;
     }

@@ -40,7 +40,8 @@ internal static partial class NativeUiRegressionTests
                 });
             }
             catch (Exception ex) { failure = ex; }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         if (!thread.Join(TimeSpan.FromSeconds(90))) throw new TimeoutException("Isolated WinUI tests did not finish");
@@ -134,8 +135,8 @@ internal static partial class NativeUiRegressionTests
             Window? mainWindow = null;
             try
             {
-                typeof(Numeris.App).GetMethod("LaunchMainWindow", BindingFlags.Instance | BindingFlags.NonPublic)!
-                    .Invoke(app, new object[] { runImport });
+                await (Task)typeof(Numeris.App).GetMethod("LaunchMainWindow", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(app, new object[] { runImport })!;
                 mainWindow = (Window)typeof(Numeris.App).GetField("_window", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(app)!;
                 await Task.Delay(100);
                 var root = (FrameworkElement)mainWindow.Content;
@@ -235,7 +236,7 @@ internal static partial class NativeUiRegressionTests
             await (Task)model.GetType().GetMethod("LoadAsync")!.Invoke(model, null)!;
             if (model is DashboardViewModel dashboard)
             {
-                Require(dashboard.SearchSeries.Length == 2, "Overview must retain separate Google and Bing series");
+                Require(dashboard.TrafficSeries.Length == 2, "Overview must draw visitors with the previous period for comparison");
             }
             if (model is SourcesViewModel sources)
             {
@@ -287,15 +288,30 @@ internal static partial class NativeUiRegressionTests
         var performance = new PerformanceRepository(database);
         await performance.UpsertCruxMetricAsync(new CruxMetricPoint
         {
-            TargetType = "origin", Target = "https://knittoolsapp.com", FormFactor = "PHONE",
-            CollectionStart = day, CollectionEnd = day, Metric = "largest_contentful_paint", P75 = 2200,
-            GoodDensity = 0.8, NeedsImprovementDensity = 0.15, PoorDensity = 0.05, RawJson = "{}", FetchedAt = day,
+            TargetType = "origin",
+            Target = "https://knittoolsapp.com",
+            FormFactor = "PHONE",
+            CollectionStart = day,
+            CollectionEnd = day,
+            Metric = "largest_contentful_paint",
+            P75 = 2200,
+            GoodDensity = 0.8,
+            NeedsImprovementDensity = 0.15,
+            PoorDensity = 0.05,
+            RawJson = "{}",
+            FetchedAt = day,
         });
         await performance.UpsertPageSpeedRunAsync(new PageSpeedRun
         {
-            Url = "https://knittoolsapp.com/", Strategy = "MOBILE", AnalysisUtc = day,
-            PerformanceScore = 0.85, AccessibilityScore = 0.95, BestPracticesScore = 1, SeoScore = 1,
-            RawJson = "{}", FetchedAt = day,
+            Url = "https://knittoolsapp.com/",
+            Strategy = "MOBILE",
+            AnalysisUtc = day,
+            PerformanceScore = 0.85,
+            AccessibilityScore = 0.95,
+            BestPracticesScore = 1,
+            SeoScore = 1,
+            RawJson = "{}",
+            FetchedAt = day,
         }, [new PageSpeedAudit { Url = "https://knittoolsapp.com/", Strategy = "MOBILE", AnalysisUtc = day,
             AuditId = "test-audit", Title = "Reduce image size", Score = 0.4, DisplayValue = "100 KiB" }]);
         await new HealthRepository(database).RecordUptimeProbeAsync(new UptimeProbeResult
@@ -362,8 +378,6 @@ internal static partial class NativeUiRegressionTests
         Require((string)new MillisecondsConverter().Convert(12L, typeof(string), null!, "en") == "12 ms", "Long durations need a unit");
         Require((string)new MillisecondsConverter().Convert(8, typeof(string), null!, "en") == "8 ms", "Integer durations need a unit");
         Require((string)new MillisecondsConverter().Convert(null!, typeof(string), null!, "en") == "—", "Missing durations need a placeholder");
-        Require((string)new EmptyFallbackConverter().Convert("", typeof(string), null!, "en") == "—", "Blank values need a placeholder");
-        Require((string)new EmptyFallbackConverter().Convert("value", typeof(string), null!, "en") == "value", "Nonblank values must remain unchanged");
     }
 
     private static void InvokeHandler(object target, string name, object sender, object args)

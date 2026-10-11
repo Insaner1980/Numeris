@@ -3,8 +3,8 @@ using System.Linq;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Numeris.Models;
+using Numeris.Themes;
 
 namespace Numeris.Controls;
 
@@ -67,9 +67,9 @@ public sealed partial class PeriodSelector : UserControl
             var selected = period == SelectedPeriod;
             AutomationProperties.SetName(button, period.DisplayLabel() + (selected ? ", selected" : ""));
             AutomationProperties.SetItemStatus(button, selected ? "Selected" : "Not selected");
-            button.Background = GetBrush(selected ? "PeriodSelectorSelectedBrush" : "TransparentLayerBrush");
-            button.Foreground = GetBrush(selected ? "PeriodSelectorSelectedForegroundBrush" : "NumerisTextTertiaryBrush");
-            button.BorderBrush = GetBrush(selected ? "PeriodSelectorSelectedBorderBrush" : "TransparentLayerBrush");
+            button.Background = ThemeResources.Brush(selected ? "PeriodSelectorSelectedBrush" : "TransparentLayerBrush");
+            button.Foreground = ThemeResources.Brush(selected ? "PeriodSelectorSelectedForegroundBrush" : "NumerisTextTertiaryBrush");
+            button.BorderBrush = ThemeResources.Brush(selected ? "PeriodSelectorSelectedBorderBrush" : "TransparentLayerBrush");
         }
     }
 
@@ -83,15 +83,5 @@ public sealed partial class PeriodSelector : UserControl
             Period.All => AllButton,
             _ => Last7Button,
         };
-    }
-
-    private static Brush GetBrush(string key)
-    {
-        if (Application.Current?.Resources.TryGetValue(key, out var value) == true && value is Brush brush)
-        {
-            return brush;
-        }
-
-        throw new InvalidOperationException($"Missing brush resource '{key}'.");
     }
 }

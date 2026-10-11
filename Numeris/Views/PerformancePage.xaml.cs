@@ -4,6 +4,8 @@ using LiveChartsCore.SkiaSharpView.WinUI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Numeris.Helpers;
+using Numeris.Models;
 using Numeris.Themes;
 using Numeris.ViewModels;
 
@@ -29,8 +31,8 @@ public sealed partial class PerformancePage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        BuildChart(ref _cruxChart, CruxChartHost);
-        BuildBarChart(ref _pageSpeedChart, PageSpeedChartHost);
+        _cruxChart ??= ChartTheme.AttachChart(CruxChartHost, bars: false);
+        _pageSpeedChart ??= ChartTheme.AttachChart(PageSpeedChartHost, bars: false);
 
         await Shell.RefreshAvailableDomainsAsync();
         if (!IsLoaded) return;
@@ -38,11 +40,11 @@ public sealed partial class PerformancePage : Page
         DomainCombo.ItemsSource = Shell.AvailableDomains;
         DomainCombo.SelectedItem = Shell.SelectedDomain;
         PeriodSelector.SelectedPeriod = Shell.SelectedPeriod;
-        MetricCombo.ItemsSource = ViewModel.MetricOptions;
-        MetricCombo.SelectedItem = ViewModel.SelectedMetric;
-        FormFactorCombo.ItemsSource = ViewModel.FormFactorOptions;
-        FormFactorCombo.SelectedItem = ViewModel.SelectedFormFactor;
-        TabBar.SelectedItem = TabBar.Items[0];
+        MetricCombo.ItemsSource = SelectOption.CruxMetrics;
+        MetricCombo.SelectedItem = SelectOption.Find(SelectOption.CruxMetrics, ViewModel.SelectedMetric);
+        FormFactorCombo.ItemsSource = SelectOption.FormFactors;
+        FormFactorCombo.SelectedItem = SelectOption.Find(SelectOption.FormFactors, ViewModel.SelectedFormFactor);
+        TabBar.SelectTab(Shell.TakePendingTab("performance"));
         _wiringUi = false;
 
         ViewModel.PropertyChanged += OnViewModelChanged;
@@ -64,47 +66,27 @@ public sealed partial class PerformancePage : Page
             case nameof(PerformanceViewModel.CruxSeries):
             case nameof(PerformanceViewModel.CruxXAxes):
             case nameof(PerformanceViewModel.CruxYAxes):
-                ApplyChartData(_cruxChart, ViewModel.CruxSeries, ViewModel.CruxXAxes, ViewModel.CruxYAxes);
+                ApplyCruxData();
                 break;
             case nameof(PerformanceViewModel.PageSpeedSeries):
             case nameof(PerformanceViewModel.PageSpeedXAxes):
             case nameof(PerformanceViewModel.PageSpeedYAxes):
-                ApplyChartData(_pageSpeedChart, ViewModel.PageSpeedSeries, ViewModel.PageSpeedXAxes, ViewModel.PageSpeedYAxes);
+                ApplyPageSpeedData();
                 break;
         }
     }
 
-    private static void BuildChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateChartSurface(chart);
-    }
-
-    private static void BuildBarChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateBarChartSurface(chart);
-    }
-
     private void ApplyAllChartData()
     {
-        ApplyChartData(_cruxChart, ViewModel.CruxSeries, ViewModel.CruxXAxes, ViewModel.CruxYAxes);
-        ApplyChartData(_pageSpeedChart, ViewModel.PageSpeedSeries, ViewModel.PageSpeedXAxes, ViewModel.PageSpeedYAxes);
+        ApplyCruxData();
+        ApplyPageSpeedData();
     }
 
-    private static void ApplyChartData(
-        CartesianChart? chart,
-        System.Collections.Generic.IEnumerable<LiveChartsCore.ISeries>? series,
-        System.Collections.Generic.IEnumerable<LiveChartsCore.SkiaSharpView.Axis>? xAxes,
-        System.Collections.Generic.IEnumerable<LiveChartsCore.SkiaSharpView.Axis>? yAxes)
-    {
-        if (chart is null) return;
-        chart.Series = series;
-        chart.XAxes = xAxes;
-        chart.YAxes = yAxes;
-    }
+    private void ApplyCruxData()
+        => ChartTheme.ApplyData(_cruxChart, ViewModel.CruxSeries, ViewModel.CruxXAxes, ViewModel.CruxYAxes, ViewModel.CruxEmptyText);
+
+    private void ApplyPageSpeedData()
+        => ChartTheme.ApplyData(_pageSpeedChart, ViewModel.PageSpeedSeries, ViewModel.PageSpeedXAxes, ViewModel.PageSpeedYAxes, "No PageSpeed runs in this period");
 
     private void TabBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -115,11 +97,18 @@ public sealed partial class PerformancePage : Page
         PageSpeedPanel.Visibility = tag == "pagespeed" ? Visibility.Visible : Visibility.Collapsed;
         UrlsPanel.Visibility = tag == "urls" ? Visibility.Visible : Visibility.Collapsed;
         ViewModel.ActiveTab = tag;
+
+        // PageSpeed-tabilla kaavio ja kaksi listaa eivät mahdu matalaan ikkunaan, joten sisältö saa vierittyä.
+        ReportContent.MinHeight = ThemeResources.Double(tag == "pagespeed" ? "ReportTallContentMinHeight" : "ReportHeroMinHeight", 400);
+        FitReportContent(PageScrollViewer.ActualHeight);
     }
 
     private void PageScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+        => FitReportContent(e.NewSize.Height);
+
+    private void FitReportContent(double viewportHeight)
     {
-        ReportContent.Height = Math.Max(e.NewSize.Height, ReportContent.MinHeight);
+        ReportContent.Height = Math.Max(viewportHeight, ReportContent.MinHeight);
     }
 
     private void DomainCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -137,13 +126,13 @@ public sealed partial class PerformancePage : Page
     private void MetricCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_wiringUi) return;
-        if (MetricCombo.SelectedItem is string s) ViewModel.SelectedMetric = s;
+        if (MetricCombo.SelectedItem is SelectOption option) ViewModel.SelectedMetric = option.Value;
     }
 
     private void FormFactorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_wiringUi) return;
-        if (FormFactorCombo.SelectedItem is string s) ViewModel.SelectedFormFactor = s;
+        if (FormFactorCombo.SelectedItem is SelectOption option) ViewModel.SelectedFormFactor = option.Value;
     }
 
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)

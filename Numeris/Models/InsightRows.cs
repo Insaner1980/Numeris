@@ -21,13 +21,20 @@ public enum TrendState
 public sealed record MetricWindow(double Current, double Previous, bool HasCurrent = true, bool HasPrevious = true,
     bool HasComparison = true);
 
+/// <summary>Mihin huomiolistan rivi vie: shellin sivu (NavigationView-tagi) ja sen sisäinen tabi.</summary>
+public sealed record InsightTarget(string Page, string Tab, string Label)
+{
+    public string LinkText => $"Open {Label}";
+}
+
 public sealed record InsightCard(
     string Title,
     string Message,
     string WhyShown,
     string NextStep,
     InsightSeverity Severity,
-    int Priority)
+    int Priority,
+    InsightTarget Target)
 {
     public string SeverityText => Severity.ToString();
 }

@@ -9,26 +9,31 @@ public static class ChartPalette
 {
     public static SKColor Accent => FromResource("NumerisAccentColor");
     public static SKColor Secondary => FromResource("ChartSecondaryColor");
+    public static SKColor Tertiary => FromResource("ChartTertiaryColor");
     public static SKColor Success => FromResource("SuccessColor");
     public static SKColor Warning => FromResource("WarningColor");
     public static SKColor Danger => FromResource("DangerColor");
     public static SKColor Info => FromResource("InfoColor");
     public static SKColor Muted => FromResource("ChartMutedColor");
-    public static SKColor Panel => FromResource("ChartPanelColor");
     public static SKColor GridLine => FromResource("ChartGridLineColor");
     public static SKColor AxisText => FromResource("NumerisTextTertiaryColor");
-    public static SKColor TooltipBackground => FromResource("CardSurfaceColor");
-    public static SKColor BarNeutralTop => FromResource("ChartBarNeutralTopColor");
-    public static SKColor BarNeutralMid => FromResource("ChartBarNeutralMidColor");
-    public static SKColor BarNeutralBottom => FromResource("ChartBarNeutralBottomColor");
-    public static SKColor BarHighlightTop => FromResource("ChartBarHighlightTopColor");
-    public static SKColor BarHighlightMid => FromResource("ChartBarHighlightMidColor");
-    public static SKColor BarHighlightBottom => FromResource("ChartBarHighlightBottomColor");
-    public static SKColor BarCap => FromResource("ChartBarCapColor");
-    public static SKColor ReferenceLine => FromResource("ChartReferenceLineColor");
+    public static SKColor LegendText => FromResource("NumerisTextSecondaryColor");
+    public static SKColor TooltipText => FromResource("NumerisTextPrimaryColor");
+    public static SKColor TooltipBackground => FromResource("ControlSurfaceColor");
+    public static SKColor BarNeutral => FromResource("ChartBarNeutralColor");
+    public static SKColor BarMuted => FromResource("ChartBarMutedColor");
+    public static SKColor BarHighlight => FromResource("ChartBarHighlightColor");
     public static SKColor PositiveDelta => FromResource("PositiveDeltaColor");
     public static SKColor NegativeDelta => FromResource("NegativeDeltaColor");
     public static SKColor NeutralDelta => FromResource("NeutralDeltaColor");
+
+    /// <summary>Monisarjaisten kaavioiden järjestys: lava, petrooli, platina.</summary>
+    public static SKColor Series(int index) => index switch
+    {
+        0 => Accent,
+        1 => Secondary,
+        _ => Tertiary,
+    };
 
     private static SKColor FromResource(string key)
     {

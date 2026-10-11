@@ -8,7 +8,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Numeris.Helpers;
@@ -18,24 +17,27 @@ using Numeris.Services.Api;
 using Numeris.Services.Insights;
 using Numeris.Services.Sync;
 using Numeris.Themes;
-using SkiaSharp;
 
 namespace Numeris.ViewModels;
 
+/// <summary>
+/// Overview on portfolio-näkymä: kaikkien sivustojen kävijät ja vertailujakso, huomiolista,
+/// sivustokohtainen taulukko ja parhaat sivut lähteiden yli. Sivun yksityiskohdat ovat <see cref="PageDetailViewModel"/>issa.
+/// </summary>
 public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 {
-    private const string NoDataText = "No data";
-
-    private static readonly CultureInfo EnglishCulture = CultureInfo.InvariantCulture;
+    private const string NotSyncedText = "Not synced yet";
+    private const int TopPageLimit = 10;
+    private const string IsoDate = "yyyy-MM-dd";
 
     private readonly ShellViewModel _shell;
     private int _loadVersion;
     private bool _disposed;
     private readonly SummaryRepository _summaryRepo;
     private readonly CloudflareRepository _cfRepo;
-    private readonly SearchConsoleRepository _scRepo;
-    private readonly BingRepository _bingRepo;
     private readonly SitemapRepository _sitemapRepo;
+    private readonly HealthRepository _healthRepo;
+    private readonly PortfolioRepository _portfolioRepo;
     private readonly InsightMetricsRepository _insightMetricsRepo;
     private readonly CloudflareSyncService _cloudflareSync;
     private readonly SearchConsoleSyncService _searchSync;
@@ -48,40 +50,46 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial InfoBarSeverity RefreshSeverity { get; set; } = InfoBarSeverity.Informational;
     public bool CanRefresh => !IsLoading && !IsRefreshing;
     public bool HasRefreshStatusMessage => !string.IsNullOrWhiteSpace(RefreshStatusMessage);
+    [ObservableProperty] public partial string LastSyncText { get; set; } = NotSyncedText;
+    /// <summary>Ensikäynnistys: mitään ei ole synkronoitu eikä dataa ole, joten Overview näyttää tervetulonäkymän.</summary>
+    [ObservableProperty] public partial bool IsFirstRun { get; set; }
+    public bool HasReportContent => !IsFirstRun;
+
     public ObservableCollection<InsightCard> Insights { get; } = new();
     [ObservableProperty] public partial string InsightsSummaryText { get; set; } = "Connect or refresh sources to generate insights.";
     public bool HasInsightRows => Insights.Count > 0;
-    [ObservableProperty] public partial string VisitorsTotal { get; set; } = "—";
+    public string AttentionCountText => Insights.Count == 1 ? "1 item" : $"{Insights.Count} items";
+
+    [ObservableProperty] public partial string VisitorsLabel { get; set; } = "Visitors";
+    [ObservableProperty] public partial string VisitorsTotal { get; set; } = DisplayFormat.Missing;
     [ObservableProperty] public partial double? VisitorsChangePct { get; set; }
     public double VisitorsChangeValue => VisitorsChangePct ?? 0;
     public Visibility VisitorsChangeVisibility => VisitorsChangePct.HasValue ? Visibility.Visible : Visibility.Collapsed;
     [ObservableProperty] public partial string VisitorsDetail { get; set; } = "";
-    [ObservableProperty] public partial string ClicksTotal { get; set; } = "—";
-    [ObservableProperty] public partial double? ClicksChangePct { get; set; }
-    [ObservableProperty] public partial string ClicksDetail { get; set; } = "";
-    [ObservableProperty] public partial string BingClicksTotal { get; set; } = "—";
-    [ObservableProperty] public partial double? BingClicksChangePct { get; set; }
-    [ObservableProperty] public partial string BingClicksDetail { get; set; } = "";
-    [ObservableProperty] public partial string WebVitalsStatus { get; set; } = NoDataText;
-    [ObservableProperty] public partial string WebVitalsDetail { get; set; } = "No CrUX data";
-    [ObservableProperty] public partial string CacheHitRatio { get; set; } = "—";
-    [ObservableProperty] public partial string IndexedRatio { get; set; } = "—";
-    [ObservableProperty] public partial string PageSpeedMobile { get; set; } = "—";
-    [ObservableProperty] public partial string LastSyncText { get; set; } = "Not synced yet";
     [ObservableProperty] public partial ISeries[] TrafficSeries { get; set; } = Array.Empty<ISeries>();
     [ObservableProperty] public partial Axis[] TrafficXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] TrafficYAxes { get; set; } = Array.Empty<Axis>();
-    [ObservableProperty] public partial ISeries[] SearchSeries { get; set; } = Array.Empty<ISeries>();
-    [ObservableProperty] public partial Axis[] SearchXAxes { get; set; } = Array.Empty<Axis>();
-    [ObservableProperty] public partial Axis[] SearchYAxes { get; set; } = Array.Empty<Axis>();
+
+    [ObservableProperty] public partial string SearchClicksTotal { get; set; } = DisplayFormat.Missing;
+    [ObservableProperty] public partial string SearchClicksDetail { get; set; } = "";
+    [ObservableProperty] public partial string IndexedShare { get; set; } = DisplayFormat.Missing;
+    [ObservableProperty] public partial string IndexedDetail { get; set; } = "";
+    [ObservableProperty] public partial string UptimeShare { get; set; } = DisplayFormat.Missing;
+    [ObservableProperty] public partial string UptimeDetail { get; set; } = "";
+
+    public ObservableCollection<SiteSummaryRow> Sites { get; } = new();
+    [ObservableProperty] public partial string SitesSubtitle { get; set; } = "";
+    public ObservableCollection<PortfolioPageRow> TopPages { get; } = new();
+    [ObservableProperty] public partial string TopPagesTitle { get; set; } = "Top pages across all sites";
+
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public DashboardViewModel(
         ShellViewModel shell,
         SummaryRepository summaryRepo,
         CloudflareRepository cfRepo,
-        SearchConsoleRepository scRepo,
-        BingRepository bingRepo,
         SitemapRepository sitemapRepo,
+        HealthRepository healthRepo,
+        PortfolioRepository portfolioRepo,
         InsightMetricsRepository insightMetricsRepo,
         CloudflareSyncService cloudflareSync,
         SearchConsoleSyncService searchSync,
@@ -91,9 +99,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _shell = shell;
         _summaryRepo = summaryRepo;
         _cfRepo = cfRepo;
-        _scRepo = scRepo;
-        _bingRepo = bingRepo;
         _sitemapRepo = sitemapRepo;
+        _healthRepo = healthRepo;
+        _portfolioRepo = portfolioRepo;
         _insightMetricsRepo = insightMetricsRepo;
         _cloudflareSync = cloudflareSync;
         _searchSync = searchSync;
@@ -105,6 +113,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(CanRefresh));
     partial void OnIsRefreshingChanged(bool value) => OnPropertyChanged(nameof(CanRefresh));
     partial void OnRefreshStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasRefreshStatusMessage));
+    partial void OnIsFirstRunChanged(bool value) => OnPropertyChanged(nameof(HasReportContent));
 
     partial void OnVisitorsChangePctChanged(double? value)
     {
@@ -119,16 +128,17 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _shell.PropertyChanged -= OnShellChanged;
     }
 
+    /// <summary>Sivuston rivin valinta rajaa Overview'n siihen; saman rivin uusi valinta palaa kaikkiin sivustoihin.</summary>
+    public void ToggleSite(string domain)
+        => _shell.SelectedDomain = _shell.SelectedDomain == domain ? "all" : domain;
+
     private void OnShellChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ShellViewModel.SelectedDomain)) OnPropertyChanged(nameof(IndexingScopeLabel));
         if (e.PropertyName is nameof(ShellViewModel.SelectedPeriod) or nameof(ShellViewModel.SelectedDomain))
         {
             _ = LoadFromShellAsync();
         }
     }
-
-    public string IndexingScopeLabel => _shell.SelectedDomain == "all" ? $"Indexed · {Domains.KnitTools}" : "Indexed";
 
     private async Task LoadFromShellAsync()
     {
@@ -151,76 +161,139 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         try
         {
             var range = _shell.SelectedPeriod.ToDateRange();
-            var startStr = range.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var endStr = range.End.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var startStr = range.Start.ToString(IsoDate, CultureInfo.InvariantCulture);
+            var endStr = range.End.ToString(IsoDate, CultureInfo.InvariantCulture);
+            var previousStart = range.Start.AddDays(-range.Days);
+            var previousStartStr = previousStart.ToString(IsoDate, CultureInfo.InvariantCulture);
+            var previousEndStr = range.Start.AddDays(-1).ToString(IsoDate, CultureInfo.InvariantCulture);
             var domain = _shell.SelectedDomain;
-            var sitemapDomain = domain == "all" ? Domains.KnitTools : domain;
+            var sites = _shell.AvailableDomains.Where(site => site != "all").ToArray();
+            var scope = domain == "all" ? sites : new[] { domain };
 
             var summaryTask = _summaryRepo.GetSummaryAsync(domain, range.Days);
             var bingSummaryTask = _summaryRepo.GetBingOverviewAsync(domain, range.Days);
-            var webVitalsTask = _summaryRepo.GetWebVitalsOverviewAsync(domain);
-            var pageSpeedTask = _summaryRepo.GetPageSpeedOverviewAsync(domain);
             var lastSyncTask = _summaryRepo.GetLatestSyncAsync();
             var trafficTask = _cfRepo.GetTrafficDailyAsync(domain, startStr, endStr);
-            var searchTask = _scRepo.GetSearchDailyAsync(domain, startStr, endStr);
-            var bingTrafficTask = _bingRepo.GetTrafficDailyAsync(domain, startStr, endStr);
-            var cacheTask = _cfRepo.GetCacheDailyAsync(domain, startStr, endStr);
-            var sitemapTask = _sitemapRepo.ListUrlsAsync(sitemapDomain);
+            var previousTrafficTask = _cfRepo.GetTrafficDailyAsync(domain, previousStartStr, previousEndStr);
+            var sitemapTask = _sitemapRepo.ListUrlsAsync(domain);
+            var uptimeTask = Task.WhenAll(scope.Select(_healthRepo.GetUptimeStatusAsync));
+            var topPagesTask = _portfolioRepo.GetTopPagesAsync(domain, startStr, endStr, TopPageLimit);
             var insightsTask = _insightMetricsRepo.GetInsightMetricsAsync(domain, range.Days);
+            var siteRowsTask = Task.WhenAll(sites.Select(site => LoadSiteRowAsync(site, range.Days, startStr, endStr, site == domain)));
 
-            await Task.WhenAll(summaryTask, bingSummaryTask, webVitalsTask, pageSpeedTask, lastSyncTask, trafficTask, searchTask, bingTrafficTask, cacheTask, sitemapTask, insightsTask);
+            await Task.WhenAll(summaryTask, bingSummaryTask, lastSyncTask, trafficTask, previousTrafficTask, sitemapTask,
+                uptimeTask, topPagesTask, insightsTask, siteRowsTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
             var summary = await summaryTask;
             var bingSummary = await bingSummaryTask;
-            var webVitals = await webVitalsTask;
-            var pageSpeed = await pageSpeedTask;
-            var traffic = await trafficTask;
-            var search = await searchTask;
-            var bingTraffic = await bingTrafficTask;
-            var cache = await cacheTask;
             var sitemap = await sitemapTask;
-            var insightMetrics = await insightsTask;
 
-            VisitorsTotal = summary.VisitorsDays > 0 ? FormatNumber(summary.VisitorsTotal) : NoDataText;
+            VisitorsLabel = $"Visitors, {_shell.SelectedPeriod.DisplayLabel().ToLowerInvariant()}";
+            VisitorsTotal = summary.VisitorsDays > 0 ? DisplayFormat.Number(summary.VisitorsTotal) : DisplayFormat.Missing;
             VisitorsChangePct = summary.VisitorsChangePct;
             VisitorsDetail = DataDetail("Cloudflare", summary.VisitorsDays, range.Days, summary.VisitorsLatestDate);
-            ClicksTotal = summary.ClicksDays > 0 ? FormatNumber(summary.ClicksTotal) : NoDataText;
-            ClicksChangePct = summary.ClicksChangePct;
-            ClicksDetail = DataDetail("Google Search", summary.ClicksDays, range.Days, summary.ClicksLatestDate);
-            BingClicksTotal = bingSummary.Days > 0 ? FormatNumber(bingSummary.Clicks) : NoDataText;
-            BingClicksChangePct = bingSummary.ClicksChangePct;
-            BingClicksDetail = DataDetail("Bing", bingSummary.Days, range.Days, bingSummary.LatestDate);
-            WebVitalsStatus = webVitals.Status;
-            WebVitalsDetail = webVitals.Detail;
-            PageSpeedMobile = pageSpeed.MobilePerformanceScore.HasValue
-                ? (pageSpeed.MobilePerformanceScore.Value * 100.0).ToString("0", EnglishCulture)
-                : "—";
-            LastSyncText = string.IsNullOrWhiteSpace(await lastSyncTask) ? "Not synced yet" : await lastSyncTask;
+            BuildTrafficChart(await trafficTask, await previousTrafficTask, range.Days);
 
-            var totalReq = cache.Sum(d => d.TotalRequests);
-            var cachedReq = cache.Sum(d => d.CachedRequests);
-            CacheHitRatio = totalReq > 0
-                ? $"{((double)cachedReq / totalReq * 100.0).ToString("0.0", EnglishCulture)}%"
-                : "—";
+            var hasSearch = summary.ClicksDays > 0 || bingSummary.Days > 0;
+            SearchClicksTotal = hasSearch ? DisplayFormat.Number(summary.ClicksTotal + bingSummary.Clicks) : DisplayFormat.Missing;
+            SearchClicksDetail = hasSearch
+                ? $"Google {DisplayFormat.Number(summary.ClicksTotal)}, Bing {DisplayFormat.Number(bingSummary.Clicks)}"
+                : "No Google or Bing data for this period";
+            ApplyIndexing(sitemap);
+            ApplyUptime((await uptimeTask).SelectMany(rows => rows).ToList());
 
-            var activeUrls = sitemap.Where(u => u.RemovedAt is null).ToList();
-            var inspectedUrls = activeUrls.Count(u => u.HasInspectionData);
-            var indexedUrls = activeUrls.Count(u => u.IsIndexed);
-            IndexedRatio = activeUrls.Count switch
-            {
-                0 => "—",
-                _ when inspectedUrls == 0 => "Not inspected",
-                _ => $"{indexedUrls} / {inspectedUrls}",
-            };
-
-            BuildTrafficChart(traffic);
-            BuildSearchChart(search, bingTraffic);
-            ApplyInsights(insightMetrics);
+            var lastSync = await lastSyncTask;
+            LastSyncText = string.IsNullOrWhiteSpace(lastSync) ? NotSyncedText : $"Updated {DisplayFormat.Relative(lastSync)}";
+            var topPages = await topPagesTask;
+            IsFirstRun = string.IsNullOrWhiteSpace(lastSync) && summary.VisitorsDays == 0 && !hasSearch && topPages.Count == 0;
+            SitesSubtitle = $"{_shell.SelectedPeriod.DisplayLabel()}, change compared with the previous period";
+            Sites.ReplaceWith((await siteRowsTask).OrderByDescending(row => row.Visitors).ThenBy(row => row.Domain, StringComparer.Ordinal));
+            TopPagesTitle = domain == "all" ? "Top pages across all sites" : $"Top pages on {domain}";
+            TopPages.ReplaceWith(WithIndexStatus(topPages, sitemap));
+            ApplyInsights(await insightsTask);
         }
         finally
         {
             if (!_disposed && loadVersion == _loadVersion) IsLoading = false;
+        }
+    }
+
+    private async Task<SiteSummaryRow> LoadSiteRowAsync(string site, int days, string start, string end, bool selected)
+    {
+        var summaryTask = _summaryRepo.GetSummaryAsync(site, days);
+        var bingTask = _summaryRepo.GetBingOverviewAsync(site, days);
+        var vitalsTask = _summaryRepo.GetWebVitalsOverviewAsync(site);
+        var pageSpeedTask = _summaryRepo.GetPageSpeedOverviewAsync(site);
+        var uptimeTask = _healthRepo.GetUptimeStatusAsync(site);
+        var trafficTask = _cfRepo.GetTrafficDailyAsync(site, start, end);
+        await Task.WhenAll(summaryTask, bingTask, vitalsTask, pageSpeedTask, uptimeTask, trafficTask);
+
+        var summary = await summaryTask;
+        var bing = await bingTask;
+        var vitals = await vitalsTask;
+        var pageSpeed = await pageSpeedTask;
+        var uptime = (await uptimeTask).FirstOrDefault(row => !string.IsNullOrWhiteSpace(row.LastCheckedAt));
+        return new SiteSummaryRow
+        {
+            Domain = site,
+            Visitors = summary.VisitorsTotal,
+            HasVisitors = summary.VisitorsDays > 0,
+            Trend = DailyTrend(await trafficTask, row => row.Date, row => row.UniqueVisitors),
+            ChangePct = summary.VisitorsChangePct,
+            GoogleClicksText = summary.ClicksDays > 0 ? DisplayFormat.Number(summary.ClicksTotal) : DisplayFormat.Missing,
+            BingClicksText = bing.Days > 0 ? DisplayFormat.Number(bing.Clicks) : DisplayFormat.Missing,
+            VitalsStatus = vitals.Status == "No data" ? "" : DisplayFormat.VitalsStatus(vitals.Status),
+            PageSpeedText = pageSpeed.MobilePerformanceScore.HasValue
+                ? DisplayFormat.Number(pageSpeed.MobilePerformanceScore.Value * 100.0)
+                : DisplayFormat.Missing,
+            UptimeText = uptime is null ? DisplayFormat.Missing : DisplayFormat.PercentValue(uptime.UptimePct),
+            IsSelected = selected,
+        };
+    }
+
+    private void ApplyIndexing(IReadOnlyList<SitemapUrl> sitemap)
+    {
+        var active = sitemap.Where(url => url.RemovedAt is null).ToList();
+        var inspected = active.Count(url => url.HasInspectionData);
+        var indexed = active.Count(url => url.IsIndexed);
+        IndexedShare = inspected == 0 ? DisplayFormat.Missing : DisplayFormat.Share(indexed, inspected);
+        if (active.Count == 0) IndexedDetail = "No sitemap URLs stored";
+        else if (inspected == 0) IndexedDetail = $"{DisplayFormat.Number(active.Count)} sitemap URLs, not inspected yet";
+        else IndexedDetail = $"{DisplayFormat.Number(indexed)} of {DisplayFormat.Number(inspected)} inspected sitemap URLs";
+    }
+
+    private void ApplyUptime(IReadOnlyList<UptimeDomainStatus> statuses)
+    {
+        var checkedSites = statuses.Where(status => !string.IsNullOrWhiteSpace(status.LastCheckedAt)).ToList();
+        if (checkedSites.Count == 0)
+        {
+            UptimeShare = DisplayFormat.Missing;
+            UptimeDetail = "No uptime checks yet";
+            return;
+        }
+
+        UptimeShare = DisplayFormat.PercentValue(checkedSites.Average(status => status.UptimePct));
+        var incidents = checkedSites.Sum(status => status.Incidents);
+        UptimeDetail = incidents switch
+        {
+            0 => "No failed probes recorded",
+            1 => "1 failed probe recorded",
+            _ => $"{DisplayFormat.Number(incidents)} failed probes recorded",
+        };
+    }
+
+    /// <summary>Indeksointitila tulee sitemapin URL Inspection -tuloksista samalla sivupolkuavaimella.</summary>
+    private static IEnumerable<PortfolioPageRow> WithIndexStatus(IEnumerable<PortfolioPageRow> pages, IReadOnlyList<SitemapUrl> sitemap)
+    {
+        var statuses = sitemap
+            .Where(url => url.RemovedAt is null)
+            .GroupBy(url => (url.Domain, Path: SiteIdentity.PagePath(url.Url)))
+            .ToDictionary(group => group.Key, group => group.First().IndexingStatusText);
+        foreach (var page in pages)
+        {
+            page.IndexStatus = statuses.TryGetValue((page.Domain, page.Path), out var status) ? status : "";
+            yield return page;
         }
     }
 
@@ -307,121 +380,38 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     }
 
     private static string DataDetail(string source, int storedDays, int requestedDays, string latestDate)
-        => storedDays == 0 ? $"No {source} data for this period. Refresh to fetch data."
-            : $"{source} · {storedDays}/{requestedDays} days · through {latestDate}";
+        => storedDays == 0 ? $"No {source} data for this period"
+            : $"{storedDays} of {requestedDays} days, through {DisplayFormat.ShortDate(latestDate)}";
+
+    private static double[] DailyTrend<TRow>(IEnumerable<TRow> rows, Func<TRow, string> date, Func<TRow, long> value)
+    {
+        var totals = DateSeries.SumByDate(rows, date, value);
+        return DateSeries.Trend(DateSeries.Align(DateSeries.ContinuousDates(totals.Keys), totals));
+    }
 
     private void ApplyInsights(InsightMetrics insightMetrics)
     {
         var rows = InsightEngine.Generate(insightMetrics);
-        Insights.Clear();
-        foreach (var row in rows)
-        {
-            Insights.Add(row);
-        }
-
+        Insights.ReplaceWith(rows);
         InsightsSummaryText = rows.Count == 0
             ? InsightEngine.GetEmptyStateText(insightMetrics)
             : "";
         OnPropertyChanged(nameof(HasInsightRows));
+        OnPropertyChanged(nameof(AttentionCountText));
     }
 
-    private void BuildTrafficChart(List<TrafficDay> rows)
+    /// <summary>Kävijät nykyiseltä jaksolta ja edellinen jakso samoille päiville siirrettynä katkoviivaksi.</summary>
+    private void BuildTrafficChart(List<TrafficDay> rows, List<TrafficDay> previousRows, int days)
     {
-        if (rows.Count == 0)
-        {
-            TrafficSeries = Array.Empty<ISeries>();
-            TrafficXAxes = Array.Empty<Axis>();
-            TrafficYAxes = Array.Empty<Axis>();
-            return;
-        }
-        var labels = rows.Select(r => ShortDate(r.Date)).ToArray();
-        var visitors = rows.Select(r => r.UniqueVisitors).ToArray();
+        var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
+        var visitors = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.UniqueVisitors));
+        var previous = DateSeries.Align(DateSeries.ShiftDays(dates, -days), DateSeries.SumByDate(previousRows, row => row.Date, row => row.UniqueVisitors));
         TrafficSeries = new ISeries[]
         {
-            ChartTheme.CreateMatteColumnSeries("Visitors", visitors, HighlightIndex(rows)),
+            ChartTheme.CreateComparisonLineSeries("Previous period", previous),
+            ChartTheme.CreateLineSeries("Visitors", visitors, ChartPalette.Accent, area: true),
         };
-        TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels, LabelsRotation = 0 }) };
+        TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates), LabelsRotation = 0 }) };
         TrafficYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
-    }
-
-    private static int? HighlightIndex(List<TrafficDay> rows)
-    {
-        if (rows.Count == 0 || rows.All(row => row.UniqueVisitors == 0))
-        {
-            return null;
-        }
-
-        if (rows[^1].UniqueVisitors > 0)
-        {
-            return rows.Count - 1;
-        }
-
-        var maxValue = rows.Max(row => row.UniqueVisitors);
-        for (var index = 0; index < rows.Count; index++)
-        {
-            if (rows[index].UniqueVisitors == maxValue)
-            {
-                return index;
-            }
-        }
-
-        return null;
-    }
-
-    private void BuildSearchChart(IReadOnlyList<SearchDay> googleRows, IReadOnlyList<BingTrafficDay> bingRows)
-    {
-        var dates = googleRows.Select(r => r.Date)
-            .Concat(bingRows.Select(r => r.Date))
-            .Distinct()
-            .OrderBy(d => d)
-            .ToArray();
-        var google = googleRows.GroupBy(r => r.Date).ToDictionary(g => g.Key, g => g.Sum(r => r.TotalClicks));
-        var bing = bingRows.GroupBy(r => r.Date).ToDictionary(g => g.Key, g => g.Sum(r => r.Clicks));
-        var labels = dates.Select(ShortDate).ToArray();
-        SearchSeries = new ISeries[]
-        {
-            new LineSeries<long?>
-            {
-                Name = "Google clicks",
-                Values = dates.Select(d => google.TryGetValue(d, out var value) ? (long?)value : null).ToArray(),
-                Stroke = new SolidColorPaint(ChartPalette.Accent) { StrokeThickness = 2 },
-                GeometryStroke = new SolidColorPaint(ChartPalette.Accent) { StrokeThickness = 2 },
-                GeometryFill = new SolidColorPaint(ChartPalette.Accent),
-                Fill = new SolidColorPaint(ChartPalette.Accent.WithAlpha(40)),
-                GeometrySize = 0,
-                LineSmoothness = 0.4,
-            },
-            new LineSeries<long?>
-            {
-                Name = "Bing clicks",
-                Values = dates.Select(d => bing.TryGetValue(d, out var value) ? (long?)value : null).ToArray(),
-                Stroke = new SolidColorPaint(ChartPalette.Secondary) { StrokeThickness = 2 },
-                GeometryStroke = new SolidColorPaint(ChartPalette.Secondary) { StrokeThickness = 2 },
-                GeometryFill = new SolidColorPaint(ChartPalette.Secondary),
-                Fill = null,
-                GeometrySize = 0,
-                LineSmoothness = 0.4,
-            },
-        };
-        SearchXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels, LabelsRotation = 0 }) };
-        SearchYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
-    }
-
-    private static string ShortDate(string isoDate)
-    {
-        if (DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return $"{d.Month}/{d.Day}";
-        }
-        return isoDate;
-    }
-
-    private static string FormatNumber(long n)
-    {
-        if (n >= 1000)
-        {
-            return $"{n / 1000.0:0.#}k";
-        }
-        return n.ToString("N0", EnglishCulture);
     }
 }

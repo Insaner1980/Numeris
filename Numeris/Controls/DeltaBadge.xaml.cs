@@ -1,8 +1,8 @@
-using System;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Numeris.Themes;
 
 namespace Numeris.Controls;
 
@@ -68,19 +68,27 @@ public sealed partial class DeltaBadge : UserControl
         }
     }
 
-    public Brush DeltaBrush
+    public Brush DeltaBrush => ThemeResources.Brush(Tone switch
     {
-        get
-        {
-            var resourceKey = Value switch
-            {
-                > 0 => Invert ? "NegativeDeltaBrush" : "PositiveDeltaBrush",
-                < 0 => Invert ? "PositiveDeltaBrush" : "NegativeDeltaBrush",
-                _ => "NeutralDeltaBrush",
-            };
-            return GetBrush(resourceKey);
-        }
-    }
+        > 0 => "PositiveDeltaBrush",
+        < 0 => "NegativeDeltaBrush",
+        _ => "NeutralDeltaBrush",
+    });
+
+    public Brush DeltaBackground => ThemeResources.Brush(Tone switch
+    {
+        > 0 => "SuccessSubtleBrush",
+        < 0 => "DangerSubtleBrush",
+        _ => "NeutralSubtleBrush",
+    });
+
+    // +1 = hyvä suunta, -1 = huono suunta, 0 = neutraali. Invert kääntää esim. sijoituksen, jossa pienempi on parempi.
+    private int Tone => Value switch
+    {
+        > 0 => Invert ? -1 : 1,
+        < 0 => Invert ? 1 : -1,
+        _ => 0,
+    };
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -88,15 +96,5 @@ public sealed partial class DeltaBadge : UserControl
         {
             badge.Bindings.Update();
         }
-    }
-
-    private static Brush GetBrush(string key)
-    {
-        if (Application.Current?.Resources.TryGetValue(key, out var value) == true && value is Brush brush)
-        {
-            return brush;
-        }
-
-        throw new InvalidOperationException($"Missing brush resource '{key}'.");
     }
 }

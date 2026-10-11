@@ -11,6 +11,8 @@ public static class AppPaths
     public static string DatabasePath => Path.Combine(DataDir, "numeris.db");
     public static string SettingsPath => Path.Combine(DataDir, "settings.json");
     public static string LogsDir => Path.Combine(DataDir, "logs");
+    /// <summary>Sovelluksen ikoni asennushakemistossa; sama tiedosto on exen ApplicationIcon.</summary>
+    public static string AppIconPath => Path.Combine(AppContext.BaseDirectory, "Assets", "Numeris.ico");
     public static string LegacyNumerisDataDir
     {
         get

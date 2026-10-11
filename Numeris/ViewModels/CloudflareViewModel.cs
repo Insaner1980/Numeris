@@ -23,6 +23,8 @@ namespace Numeris.ViewModels;
 
 public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
 {
+    private const string DateFormat = "yyyy-MM-dd";
+
     private readonly ShellViewModel _shell;
     private int _loadVersion;
     private bool _disposed;
@@ -44,25 +46,39 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial Axis[] TrafficYAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial List<BarRow> TrafficCountries { get; set; } = new();
     [ObservableProperty] public partial List<BarRow> TrafficPages { get; set; } = new();
+    [ObservableProperty] public partial string TrafficVisitorsText { get; set; } = "—";
+    [ObservableProperty] public partial double? TrafficVisitorsChangePct { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<double>? TrafficVisitorsTrend { get; set; }
+    [ObservableProperty] public partial string TrafficPageviewsText { get; set; } = "—";
+    [ObservableProperty] public partial double? TrafficPageviewsChangePct { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<double>? TrafficPageviewsTrend { get; set; }
+    [ObservableProperty] public partial string TrafficPagesPerVisitText { get; set; } = "—";
+    [ObservableProperty] public partial string TrafficCoverageText { get; set; } = "";
     // Cache tab
     [ObservableProperty] public partial ISeries[] CacheSeries { get; set; } = Array.Empty<ISeries>();
     [ObservableProperty] public partial Axis[] CacheXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] CacheYAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial string CacheHitRatioText { get; set; } = "—";
+    [ObservableProperty] public partial string CacheHitDetailText { get; set; } = "";
     [ObservableProperty] public partial string CacheBytesSavedText { get; set; } = "—";
+    [ObservableProperty] public partial string CacheBytesDetailText { get; set; } = "";
     // Security tab
     [ObservableProperty] public partial ISeries[] SecuritySeries { get; set; } = Array.Empty<ISeries>();
     [ObservableProperty] public partial Axis[] SecurityXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] SecurityYAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial string TotalThreatsText { get; set; } = "—";
+    [ObservableProperty] public partial string ThreatsDetailText { get; set; } = "";
     // Status codes tab
     [ObservableProperty] public partial ISeries[] StatusCodesSeries { get; set; } = Array.Empty<ISeries>();
     [ObservableProperty] public partial Axis[] StatusCodesXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] StatusCodesYAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial string StatusSuccessRateText { get; set; } = "—";
     [ObservableProperty] public partial string StatusClientErrorsText { get; set; } = "—";
+    [ObservableProperty] public partial string StatusClientErrorsShareText { get; set; } = "";
     [ObservableProperty] public partial string StatusServerErrorsText { get; set; } = "—";
+    [ObservableProperty] public partial string StatusServerErrorsShareText { get; set; } = "";
     [ObservableProperty] public partial string StatusTopIssueText { get; set; } = "None";
+    [ObservableProperty] public partial string StatusTopIssueDetailText { get; set; } = "";
     [ObservableProperty] public partial List<StatusCodeIssueRow> StatusTopCodes { get; set; } = new();
     // Web Analytics tab
     [ObservableProperty] public partial ISeries[] WaSeries { get; set; } = Array.Empty<ISeries>();
@@ -126,11 +142,14 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
         try
         {
             var range = _shell.SelectedPeriod.ToDateRange();
-            var startStr = range.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var endStr = range.End.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var startStr = range.Start.ToString(DateFormat, CultureInfo.InvariantCulture);
+            var endStr = range.End.ToString(DateFormat, CultureInfo.InvariantCulture);
+            var prevStartStr = range.Start.AddDays(-range.Days).ToString(DateFormat, CultureInfo.InvariantCulture);
+            var prevEndStr = range.Start.AddDays(-1).ToString(DateFormat, CultureInfo.InvariantCulture);
             var domain = _shell.SelectedDomain;
 
             var trafficTask = _cfRepo.GetTrafficDailyAsync(domain, startStr, endStr);
+            var previousTrafficTask = _cfRepo.GetTrafficDailyAsync(domain, prevStartStr, prevEndStr);
             var countriesTask = _cfRepo.GetTrafficCountriesAsync(domain, startStr, endStr);
             var pagesTask = _cfRepo.GetTrafficPagesAsync(domain, startStr, endStr);
             var cacheTask = _cfRepo.GetCacheDailyAsync(domain, startStr, endStr);
@@ -141,11 +160,11 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
             var waPagesTask = _waRepo.GetPagesAsync(domain, startStr, endStr);
             var waCountriesTask = _waRepo.GetCountriesAsync(domain, startStr, endStr);
 
-            await Task.WhenAll(trafficTask, countriesTask, pagesTask, cacheTask, securityTask, statusTask,
+            await Task.WhenAll(trafficTask, previousTrafficTask, countriesTask, pagesTask, cacheTask, securityTask, statusTask,
                                waDailyTask, waReferrersTask, waPagesTask, waCountriesTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
-            BuildTrafficTab(await trafficTask, await countriesTask, await pagesTask);
+            BuildTrafficTab(await trafficTask, await previousTrafficTask, range.Days, await countriesTask, await pagesTask);
             BuildCacheTab(await cacheTask);
             BuildSecurityTab(await securityTask);
             BuildStatusCodesTab(await statusTask);
@@ -214,54 +233,77 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void BuildTrafficTab(IReadOnlyList<TrafficDay> rows, IReadOnlyList<CountryData> countries, IReadOnlyList<PageData> pages)
+    private void BuildTrafficTab(List<TrafficDay> rows, IReadOnlyList<TrafficDay> previousRows, int days,
+        IReadOnlyList<CountryData> countries, IReadOnlyList<PageData> pages)
     {
-        var labels = rows.Select(r => ShortDate(r.Date)).ToArray();
-        var visitors = rows.Select(r => r.UniqueVisitors).ToArray();
-        var pageviews = rows.Select(r => r.Pageviews).ToArray();
+        var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
+        var visitors = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.UniqueVisitors));
+        var pageviews = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.Pageviews));
         TrafficSeries = new ISeries[]
-        {
-            ChartTheme.CreateMatteColumnSeries("Visitors", visitors, HighlightIndex(visitors)),
-            ChartTheme.CreateMutedColumnSeries("Pageviews", pageviews),
-        };
-        TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
+            {
+                ChartTheme.CreateVolumeSeries("Visitors", visitors, SeriesEmphasis.Primary, DateSeries.LatestIndex(visitors)),
+                ChartTheme.CreateVolumeSeries("Pageviews", pageviews, SeriesEmphasis.Secondary),
+            };
+        TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         TrafficYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
 
-        TrafficCountries = countries.Select(c => new BarRow { Label = c.Country, Value = c.Value }).ToList();
+        var currentDays = rows.Select(row => row.Date).Distinct().Count();
+        var previousDays = previousRows.Select(row => row.Date).Distinct().Count();
+        var visitorsTotal = rows.Sum(row => row.UniqueVisitors);
+        var pageviewsTotal = rows.Sum(row => row.Pageviews);
+        TrafficVisitorsText = rows.Count > 0 ? DisplayFormat.Number(visitorsTotal) : DisplayFormat.Missing;
+        TrafficPageviewsText = rows.Count > 0 ? DisplayFormat.Number(pageviewsTotal) : DisplayFormat.Missing;
+        TrafficVisitorsChangePct = PeriodComparison.CompleteChange(previousRows.Sum(row => row.UniqueVisitors), visitorsTotal, previousDays, currentDays, days);
+        TrafficPageviewsChangePct = PeriodComparison.CompleteChange(previousRows.Sum(row => row.Pageviews), pageviewsTotal, previousDays, currentDays, days);
+        TrafficVisitorsTrend = DateSeries.Trend(visitors);
+        TrafficPageviewsTrend = DateSeries.Trend(pageviews);
+        TrafficPagesPerVisitText = visitorsTotal > 0 ? DisplayFormat.Decimal((double)pageviewsTotal / visitorsTotal) : DisplayFormat.Missing;
+        TrafficCoverageText = rows.Count > 0 ? $"{currentDays} of {days} days with data" : "No Cloudflare data for this period";
+
+        TrafficCountries = countries.Select(c => new BarRow { Label = DisplayFormat.CountryName(c.Country), Value = c.Value }).ToList();
         TrafficPages = pages.Select(p => new BarRow { Label = p.Path, Value = p.Pageviews }).ToList();
     }
 
     private void BuildCacheTab(List<CacheDay> rows)
     {
-        var labels = rows.Select(r => ShortDate(r.Date)).ToArray();
-        var hitPct = rows.Select(r => r.HitRatio * 100.0).ToArray();
-        CacheSeries = new ISeries[]
-        {
-            CreateLine("Hit ratio %", hitPct, ChartPalette.Accent, fill: true),
-        };
-        CacheXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
+        var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
+        var hitPct = DateSeries.Align(dates, rows.GroupBy(row => row.Date).ToDictionary(
+            group => group.Key,
+            group =>
+            {
+                var total = group.Sum(row => row.TotalRequests);
+                return total > 0 ? (double)group.Sum(row => row.CachedRequests) / total * 100.0 : 0.0;
+            }));
+        CacheSeries = new ISeries[] { ChartTheme.CreateLineSeries("Hit ratio %", hitPct, ChartPalette.Accent, area: true) };
+        CacheXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         CacheYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0, MaxLimit = 100 }) };
 
         var totalReq = rows.Sum(r => r.TotalRequests);
         var cachedReq = rows.Sum(r => r.CachedRequests);
         var cachedBytes = rows.Sum(r => r.CachedBytes);
-        CacheHitRatioText = totalReq > 0
-            ? $"{(double)cachedReq / totalReq * 100.0:0.0}%"
-            : "—";
-        CacheBytesSavedText = rows.Count > 0 ? FormatBytes(cachedBytes) : "—";
+        CacheHitRatioText = DisplayFormat.Share(cachedReq, totalReq);
+        CacheHitDetailText = totalReq > 0
+            ? $"{DisplayFormat.Number(cachedReq)} of {DisplayFormat.Number(totalReq)} requests from cache"
+            : "";
+        CacheBytesSavedText = rows.Count > 0 ? DisplayFormat.Bytes(cachedBytes) : DisplayFormat.Missing;
+        CacheBytesDetailText = rows.Count > 0 ? "Served from Cloudflare cache" : "";
     }
 
-    private void BuildSecurityTab(IReadOnlyList<SecurityDay> rows)
+    private void BuildSecurityTab(List<SecurityDay> rows)
     {
-        var labels = rows.Select(r => ShortDate(r.Date)).ToArray();
-        var threats = rows.Select(r => r.Threats).ToArray();
-        SecuritySeries = new ISeries[]
-        {
-            ChartTheme.CreateMatteColumnSeries("Threats", threats, LargestValueIndex(threats)),
-        };
-        SecurityXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
+        var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
+        var daily = DateSeries.SumByDate(rows, row => row.Date, row => row.Threats);
+        var threats = DateSeries.Align(dates, daily);
+        SecuritySeries = new ISeries[] { ChartTheme.CreateVolumeSeries("Threats", threats, SeriesEmphasis.Primary, DateSeries.LatestIndex(threats)) };
+        SecurityXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         SecurityYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
-        TotalThreatsText = rows.Sum(r => r.Threats).ToString("N0", CultureInfo.CurrentCulture);
+
+        var total = rows.Sum(r => r.Threats);
+        var peak = daily.OrderByDescending(day => day.Value).FirstOrDefault();
+        TotalThreatsText = rows.Count > 0 ? DisplayFormat.Number(total) : DisplayFormat.Missing;
+        ThreatsDetailText = total > 0
+            ? $"Peak {DisplayFormat.Number(peak.Value)} on {DisplayFormat.ShortDate(peak.Key)}"
+            : "No threats blocked in this period";
     }
 
     private void BuildStatusCodesTab(IReadOnlyList<StatusCodeDay> rows)
@@ -269,26 +311,29 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
         var insight = BuildStatusCodeInsight(rows);
 
         StatusCodesSeries = insight.Groups
-            .Select(group => ChartTheme.StyleStackedColumnSeries(new StackedColumnSeries<long>
-            {
-                Name = group.Label,
-                Values = group.Values,
-                Fill = new SolidColorPaint(StatusCodeGroupColor(group.Group)),
-            }))
-            .ToArray();
+                .Select(group => ChartTheme.StyleStackedColumnSeries(new StackedColumnSeries<long>
+                {
+                    Name = group.Label,
+                    Values = group.Values,
+                    Fill = new SolidColorPaint(StatusCodeGroupColor(group.Group)),
+                }))
+                .ToArray();
         StatusCodesXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = insight.Labels }) };
         StatusCodesYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
         StatusSuccessRateText = insight.SuccessRateText;
         StatusClientErrorsText = insight.ClientErrorsText;
+        StatusClientErrorsShareText = insight.ClientErrorsShareText;
         StatusServerErrorsText = insight.ServerErrorsText;
+        StatusServerErrorsShareText = insight.ServerErrorsShareText;
         StatusTopIssueText = insight.TopIssueText;
+        StatusTopIssueDetailText = insight.TopIssueDetailText;
         StatusTopCodes = insight.TopCodes;
     }
 
     public static StatusCodeInsight BuildStatusCodeInsight(IReadOnlyList<StatusCodeDay> rows)
     {
         var dates = rows.Select(r => r.Date).Distinct().OrderBy(d => d).ToArray();
-        var labels = dates.Select(ShortDate).ToArray();
+        var labels = DateSeries.Labels(dates);
         var totalRequests = rows.Sum(r => r.Requests);
 
         var groups = new[]
@@ -334,8 +379,8 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
             {
                 Code = row.Code.ToString(CultureInfo.InvariantCulture),
                 Description = StatusCodeDescription(row.Code),
-                RequestsText = $"{row.Requests.ToString("N0", CultureInfo.InvariantCulture)} requests",
-                ShareText = FormatPercent(row.Requests, totalRequests),
+                RequestsText = DisplayFormat.Number(row.Requests),
+                ShareText = DisplayFormat.Share(row.Requests, totalRequests),
             })
             .ToList();
 
@@ -343,18 +388,24 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
         var clientErrors = groups.First(group => group.Group == StatusCodeGroup.ClientError).Total;
         var serverErrors = groups.First(group => group.Group == StatusCodeGroup.ServerError).Total;
         var topIssue = issueCodes.FirstOrDefault();
+        var hasRequests = totalRequests > 0;
 
         return new StatusCodeInsight
         {
             Labels = labels,
             Groups = groups,
             TopCodes = topCodes,
-            SuccessRateText = totalRequests > 0 ? FormatPercent(successRequests, totalRequests) : "—",
-            ClientErrorsText = totalRequests > 0 ? $"{clientErrors.ToString("N0", CultureInfo.InvariantCulture)} ({FormatPercent(clientErrors, totalRequests)})" : "—",
-            ServerErrorsText = totalRequests > 0 ? $"{serverErrors.ToString("N0", CultureInfo.InvariantCulture)} ({FormatPercent(serverErrors, totalRequests)})" : "—",
+            SuccessRateText = hasRequests ? DisplayFormat.Share(successRequests, totalRequests) : DisplayFormat.Missing,
+            ClientErrorsText = hasRequests ? DisplayFormat.Number(clientErrors) : DisplayFormat.Missing,
+            ClientErrorsShareText = hasRequests ? $"{DisplayFormat.Share(clientErrors, totalRequests)} of requests" : "",
+            ServerErrorsText = hasRequests ? DisplayFormat.Number(serverErrors) : DisplayFormat.Missing,
+            ServerErrorsShareText = hasRequests ? $"{DisplayFormat.Share(serverErrors, totalRequests)} of requests" : "",
             TopIssueText = topIssue is null
                 ? "None"
-                : $"{topIssue.Code.ToString(CultureInfo.InvariantCulture)} {StatusCodeDescription(topIssue.Code)} - {topIssue.Requests.ToString("N0", CultureInfo.InvariantCulture)} requests",
+                : topIssue.Code.ToString(CultureInfo.InvariantCulture),
+            TopIssueDetailText = topIssue is null
+                ? "No 4xx or 5xx responses"
+                : $"{StatusCodeDescription(topIssue.Code)}, {DisplayFormat.Number(topIssue.Requests)} requests",
         };
     }
 
@@ -423,105 +474,25 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
         },
     };
 
-    private static string FormatPercent(long value, long total)
-    {
-        if (total <= 0) return "—";
-        return ((double)value / total * 100.0).ToString("0.0", CultureInfo.InvariantCulture) + "%";
-    }
-
     private void BuildWebAnalyticsTab(
         IReadOnlyList<WebAnalyticsDay> daily,
         IReadOnlyList<WebAnalyticsReferrer> referrers,
         IReadOnlyList<WebAnalyticsPage> pages,
         IReadOnlyList<CountryData> countries)
     {
-        var labels = daily.Select(r => ShortDate(r.Date)).ToArray();
-        var visits = daily.Select(r => r.Visits).ToArray();
-        var pageViews = daily.Select(r => r.PageViews).ToArray();
+        var dates = DateSeries.ContinuousDates(daily.Select(row => row.Date));
+        var visits = DateSeries.Align(dates, DateSeries.SumByDate(daily, row => row.Date, row => row.Visits));
+        var pageViews = DateSeries.Align(dates, DateSeries.SumByDate(daily, row => row.Date, row => row.PageViews));
         WaSeries = new ISeries[]
-        {
-            ChartTheme.CreateMatteColumnSeries("Visits", visits, HighlightIndex(visits)),
-            ChartTheme.CreateMutedColumnSeries("Page views", pageViews),
-        };
-        WaXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
+            {
+                ChartTheme.CreateVolumeSeries("Visits", visits, SeriesEmphasis.Primary, DateSeries.LatestIndex(visits)),
+                ChartTheme.CreateVolumeSeries("Page views", pageViews, SeriesEmphasis.Secondary),
+            };
+        WaXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         WaYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
 
-        WaReferrers = referrers.Select(r => new BarRow { Label = r.Referrer, Value = r.Visits }).ToList();
+        WaReferrers = referrers.Select(r => new BarRow { Label = DisplayFormat.Referrer(r.Referrer), Value = r.Visits }).ToList();
         WaPages = pages.Select(p => new BarRow { Label = p.Path, Value = p.PageViews }).ToList();
-        WaCountries = countries.Select(c => new BarRow { Label = c.Country, Value = c.Value }).ToList();
-    }
-
-    private static int? HighlightIndex(long[] values)
-    {
-        if (values.Length == 0 || values.All(value => value == 0))
-        {
-            return null;
-        }
-
-        var lastIndex = values.Length - 1;
-        if (values[lastIndex] > 0)
-        {
-            return lastIndex;
-        }
-
-        return LargestValueIndex(values);
-    }
-
-    private static int? LargestValueIndex(long[] values)
-    {
-        if (values.Length == 0 || values.All(value => value == 0))
-        {
-            return null;
-        }
-
-        var maxValue = values.Max();
-        for (var index = 0; index < values.Length; index++)
-        {
-            if (values[index] == maxValue)
-            {
-                return index;
-            }
-        }
-
-        return null;
-    }
-
-    private static LineSeries<double> CreateLine(string name, double[] values, SKColor color, bool fill)
-    {
-        return new LineSeries<double>
-        {
-            Name = name,
-            Values = values,
-            Stroke = new SolidColorPaint(color) { StrokeThickness = 2 },
-            GeometryStroke = new SolidColorPaint(color) { StrokeThickness = 2 },
-            GeometryFill = new SolidColorPaint(color),
-            Fill = fill ? new SolidColorPaint(color.WithAlpha(40)) : null,
-            GeometrySize = 0,
-            LineSmoothness = 0.4,
-        };
-    }
-
-    private static string ShortDate(string isoDate)
-    {
-        if (DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return $"{d.Month}/{d.Day}";
-        }
-        return isoDate;
-    }
-
-    private static string FormatBytes(long bytes)
-    {
-        if (bytes < 0) return "—";
-        const long KB = 1024;
-        const long MB = 1024 * KB;
-        const long GB = 1024 * MB;
-        return bytes switch
-        {
-            >= GB => $"{(double)bytes / GB:0.00} GB",
-            >= MB => $"{(double)bytes / MB:0.0} MB",
-            >= KB => $"{(double)bytes / KB:0.0} KB",
-            _ => $"{bytes} B"
-        };
+        WaCountries = countries.Select(c => new BarRow { Label = DisplayFormat.CountryName(c.Country), Value = c.Value }).ToList();
     }
 }

@@ -5,6 +5,7 @@ using LiveChartsCore.SkiaSharpView.WinUI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Numeris.Helpers;
 using Numeris.Themes;
 using Numeris.ViewModels;
 
@@ -30,8 +31,11 @@ public sealed partial class HealthPage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        BuildChart(ref _responseChart, ResponseChartHost);
-        BuildBarChart(ref _incidentsChart, IncidentsChartHost);
+        // Yksisarjaisissa kaavioissa kortin otsikko kertoo sarjan, joten selite olisi toistoa.
+        _responseChart ??= ChartTheme.AttachChart(ResponseChartHost, bars: false);
+        _responseChart.LegendPosition = LegendPosition.Hidden;
+        _incidentsChart ??= ChartTheme.AttachChart(IncidentsChartHost, bars: true);
+        _incidentsChart.LegendPosition = LegendPosition.Hidden;
 
         await Shell.RefreshAvailableDomainsAsync();
         if (!IsLoaded) return;
@@ -39,7 +43,7 @@ public sealed partial class HealthPage : Page
         DomainCombo.ItemsSource = Shell.AvailableDomains;
         DomainCombo.SelectedItem = Shell.SelectedDomain;
         PeriodSelector.SelectedPeriod = Shell.SelectedPeriod;
-        TabBar.SelectedItem = TabBar.Items[0];
+        TabBar.SelectTab(Shell.TakePendingTab("health"));
         _wiringUi = false;
 
         ViewModel.PropertyChanged += OnViewModelChanged;
@@ -64,56 +68,27 @@ public sealed partial class HealthPage : Page
             case nameof(HealthViewModel.ResponseSeries):
             case nameof(HealthViewModel.ResponseXAxes):
             case nameof(HealthViewModel.ResponseYAxes):
-                if (_responseChart is not null)
-                {
-                    _responseChart.Series = ViewModel.ResponseSeries;
-                    _responseChart.XAxes = ViewModel.ResponseXAxes;
-                    _responseChart.YAxes = ViewModel.ResponseYAxes;
-                }
+                ApplyResponseData();
                 break;
             case nameof(HealthViewModel.IncidentsSeries):
             case nameof(HealthViewModel.IncidentsXAxes):
             case nameof(HealthViewModel.IncidentsYAxes):
-                if (_incidentsChart is not null)
-                {
-                    _incidentsChart.Series = ViewModel.IncidentsSeries;
-                    _incidentsChart.XAxes = ViewModel.IncidentsXAxes;
-                    _incidentsChart.YAxes = ViewModel.IncidentsYAxes;
-                }
+                ApplyIncidentsData();
                 break;
         }
     }
 
-    private static void BuildChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        chart.LegendPosition = LegendPosition.Hidden;
-        host.Child = ChartTheme.CreateChartSurface(chart);
-    }
-
-    private static void BuildBarChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateBarChartSurface(chart);
-    }
-
     private void ApplyAllChartData()
     {
-        if (_responseChart is not null)
-        {
-            _responseChart.Series = ViewModel.ResponseSeries;
-            _responseChart.XAxes = ViewModel.ResponseXAxes;
-            _responseChart.YAxes = ViewModel.ResponseYAxes;
-        }
-        if (_incidentsChart is not null)
-        {
-            _incidentsChart.Series = ViewModel.IncidentsSeries;
-            _incidentsChart.XAxes = ViewModel.IncidentsXAxes;
-            _incidentsChart.YAxes = ViewModel.IncidentsYAxes;
-        }
+        ApplyResponseData();
+        ApplyIncidentsData();
     }
+
+    private void ApplyResponseData()
+        => ChartTheme.ApplyData(_responseChart, ViewModel.ResponseSeries, ViewModel.ResponseXAxes, ViewModel.ResponseYAxes, "No timed probes in this period");
+
+    private void ApplyIncidentsData()
+        => ChartTheme.ApplyData(_incidentsChart, ViewModel.IncidentsSeries, ViewModel.IncidentsXAxes, ViewModel.IncidentsYAxes, "No failed probes in this period");
 
     private void TabBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {

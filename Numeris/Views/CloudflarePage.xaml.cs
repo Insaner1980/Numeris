@@ -4,6 +4,7 @@ using LiveChartsCore.SkiaSharpView.WinUI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Numeris.Helpers;
 using Numeris.Themes;
 using Numeris.ViewModels;
 
@@ -32,11 +33,11 @@ public sealed partial class CloudflarePage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        BuildBarChart(ref _trafficChart, TrafficChartHost);
-        BuildChart(ref _cacheChart, CacheChartHost);
-        BuildBarChart(ref _securityChart, SecurityChartHost);
-        BuildBarChart(ref _statusChart, StatusChartHost);
-        BuildBarChart(ref _waChart, WaChartHost);
+        _trafficChart ??= ChartTheme.AttachChart(TrafficChartHost, bars: true);
+        _cacheChart ??= ChartTheme.AttachChart(CacheChartHost, bars: false);
+        _securityChart ??= ChartTheme.AttachChart(SecurityChartHost, bars: true);
+        _statusChart ??= ChartTheme.AttachChart(StatusChartHost, bars: true);
+        _waChart ??= ChartTheme.AttachChart(WaChartHost, bars: true);
 
         await Shell.RefreshAvailableDomainsAsync();
         if (!IsLoaded) return;
@@ -44,7 +45,7 @@ public sealed partial class CloudflarePage : Page
         DomainCombo.ItemsSource = Shell.AvailableDomains;
         DomainCombo.SelectedItem = Shell.SelectedDomain;
         PeriodSelector.SelectedPeriod = Shell.SelectedPeriod;
-        TabBar.SelectedItem = TabBar.Items[0];
+        TabBar.SelectTab(Shell.TakePendingTab("cloudflare"));
         _wiringUi = false;
 
         ViewModel.PropertyChanged += OnViewModelChanged;
@@ -66,64 +67,38 @@ public sealed partial class CloudflarePage : Page
             case nameof(CloudflareViewModel.TrafficSeries):
             case nameof(CloudflareViewModel.TrafficXAxes):
             case nameof(CloudflareViewModel.TrafficYAxes):
-                ApplyChartData(_trafficChart, ViewModel.TrafficSeries, ViewModel.TrafficXAxes, ViewModel.TrafficYAxes);
+                ChartTheme.ApplyData(_trafficChart, ViewModel.TrafficSeries, ViewModel.TrafficXAxes, ViewModel.TrafficYAxes);
                 break;
             case nameof(CloudflareViewModel.CacheSeries):
             case nameof(CloudflareViewModel.CacheXAxes):
             case nameof(CloudflareViewModel.CacheYAxes):
-                ApplyChartData(_cacheChart, ViewModel.CacheSeries, ViewModel.CacheXAxes, ViewModel.CacheYAxes);
+                ChartTheme.ApplyData(_cacheChart, ViewModel.CacheSeries, ViewModel.CacheXAxes, ViewModel.CacheYAxes);
                 break;
             case nameof(CloudflareViewModel.SecuritySeries):
             case nameof(CloudflareViewModel.SecurityXAxes):
             case nameof(CloudflareViewModel.SecurityYAxes):
-                ApplyChartData(_securityChart, ViewModel.SecuritySeries, ViewModel.SecurityXAxes, ViewModel.SecurityYAxes);
+                ChartTheme.ApplyData(_securityChart, ViewModel.SecuritySeries, ViewModel.SecurityXAxes, ViewModel.SecurityYAxes);
                 break;
             case nameof(CloudflareViewModel.StatusCodesSeries):
             case nameof(CloudflareViewModel.StatusCodesXAxes):
             case nameof(CloudflareViewModel.StatusCodesYAxes):
-                ApplyChartData(_statusChart, ViewModel.StatusCodesSeries, ViewModel.StatusCodesXAxes, ViewModel.StatusCodesYAxes);
+                ChartTheme.ApplyData(_statusChart, ViewModel.StatusCodesSeries, ViewModel.StatusCodesXAxes, ViewModel.StatusCodesYAxes);
                 break;
             case nameof(CloudflareViewModel.WaSeries):
             case nameof(CloudflareViewModel.WaXAxes):
             case nameof(CloudflareViewModel.WaYAxes):
-                ApplyChartData(_waChart, ViewModel.WaSeries, ViewModel.WaXAxes, ViewModel.WaYAxes);
+                ChartTheme.ApplyData(_waChart, ViewModel.WaSeries, ViewModel.WaXAxes, ViewModel.WaYAxes);
                 break;
         }
     }
 
-    private static void BuildChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateChartSurface(chart);
-    }
-
-    private static void BuildBarChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateBarChartSurface(chart);
-    }
-
-    private static void ApplyChartData(
-        CartesianChart? chart,
-        System.Collections.Generic.IEnumerable<LiveChartsCore.ISeries>? series,
-        System.Collections.Generic.IEnumerable<LiveChartsCore.SkiaSharpView.Axis>? xAxes,
-        System.Collections.Generic.IEnumerable<LiveChartsCore.SkiaSharpView.Axis>? yAxes)
-    {
-        if (chart is null) return;
-        chart.Series = series;
-        chart.XAxes = xAxes;
-        chart.YAxes = yAxes;
-    }
-
     private void ApplyAllChartData()
     {
-        ApplyChartData(_trafficChart, ViewModel.TrafficSeries, ViewModel.TrafficXAxes, ViewModel.TrafficYAxes);
-        ApplyChartData(_cacheChart, ViewModel.CacheSeries, ViewModel.CacheXAxes, ViewModel.CacheYAxes);
-        ApplyChartData(_securityChart, ViewModel.SecuritySeries, ViewModel.SecurityXAxes, ViewModel.SecurityYAxes);
-        ApplyChartData(_statusChart, ViewModel.StatusCodesSeries, ViewModel.StatusCodesXAxes, ViewModel.StatusCodesYAxes);
-        ApplyChartData(_waChart, ViewModel.WaSeries, ViewModel.WaXAxes, ViewModel.WaYAxes);
+        ChartTheme.ApplyData(_trafficChart, ViewModel.TrafficSeries, ViewModel.TrafficXAxes, ViewModel.TrafficYAxes);
+        ChartTheme.ApplyData(_cacheChart, ViewModel.CacheSeries, ViewModel.CacheXAxes, ViewModel.CacheYAxes);
+        ChartTheme.ApplyData(_securityChart, ViewModel.SecuritySeries, ViewModel.SecurityXAxes, ViewModel.SecurityYAxes);
+        ChartTheme.ApplyData(_statusChart, ViewModel.StatusCodesSeries, ViewModel.StatusCodesXAxes, ViewModel.StatusCodesYAxes);
+        ChartTheme.ApplyData(_waChart, ViewModel.WaSeries, ViewModel.WaXAxes, ViewModel.WaYAxes);
     }
 
     private void TabBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

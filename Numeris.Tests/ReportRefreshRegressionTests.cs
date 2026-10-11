@@ -20,10 +20,9 @@ internal static class ReportRefreshRegressionTests
 {
     public static void FormatsMeasuredZeroCachedBytes()
     {
-        var format = typeof(CloudflareViewModel).GetMethod("FormatBytes", BindingFlags.Static | BindingFlags.NonPublic)!;
-        Require((string)format.Invoke(null, new object[] { 0L })! == "0 B", "Measured zero cached bytes must remain zero");
-        Require((string)format.Invoke(null, new object[] { 1024L })! == 1.0.ToString("0.0", CultureInfo.CurrentCulture) + " KB", "Nonzero bytes must retain their established scale");
-        Require((string)format.Invoke(null, new object[] { -1L })! == "—", "Invalid negative byte counts must remain unavailable");
+        Require(Numeris.Helpers.DisplayFormat.Bytes(0) == "0 B", "Measured zero cached bytes must remain zero");
+        Require(Numeris.Helpers.DisplayFormat.Bytes(1024) == "1.0 KB", "Nonzero bytes must retain their established scale");
+        Require(Numeris.Helpers.DisplayFormat.Bytes(-1) == "—", "Invalid negative byte counts must remain unavailable");
     }
 
     public static void FormatsCruxPercentilesWithUnits()
@@ -37,9 +36,10 @@ internal static class ReportRefreshRegressionTests
             {
                 CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
                 string Format(string metric, double? value) => (string)property!.GetValue(new CruxMetricSummary { Metric = metric, P75 = value })!;
-                Require(Format("largest_contentful_paint", 2500) == "2500 ms", "LCP must show milliseconds without rescaling");
+                // Sama en-US-muoto riippumatta käyttöjärjestelmän kielestä.
+                Require(Format("largest_contentful_paint", 2500) == "2,500 ms", "LCP must show milliseconds without rescaling");
                 Require(Format("interaction_to_next_paint", 200) == "200 ms", "INP must show milliseconds without rescaling");
-                Require(Format("cumulative_layout_shift", 0.12) == 0.12.ToString(CultureInfo.CurrentCulture), "CLS must retain its dimensionless value");
+                Require(Format("cumulative_layout_shift", 0.12) == "0.12", "CLS must retain its dimensionless value");
                 Require(Format("largest_contentful_paint", 0) == "0 ms" && Format("cumulative_layout_shift", 0) == "0", "Measured zero must remain zero");
                 Require(Format("largest_contentful_paint", null) == "—", "Missing percentile must remain unavailable");
             }

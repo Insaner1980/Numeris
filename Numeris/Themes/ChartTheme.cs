@@ -1,43 +1,92 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using LiveChartsCore;
 using LiveChartsCore.Drawing;
+using LiveChartsCore.Kernel.Sketches;
 using LiveChartsCore.Measure;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
+using LiveChartsCore.SkiaSharpView.Painting.Effects;
 using LiveChartsCore.SkiaSharpView.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Numeris.Controls;
+using Numeris.Helpers;
 using SkiaSharp;
 using Windows.Foundation;
 
 namespace Numeris.Themes;
 
+public enum SeriesEmphasis
+{
+    Primary,
+    Secondary,
+}
+
 public static class ChartTheme
 {
+    public const string DefaultEmptyText = "No data for this period";
+    private const string EmptyStateTag = "ChartEmptyState";
+    private static readonly float[] ComparisonDashPattern = [4f, 4f];
+
     public static CartesianChart CreateCartesianChart()
     {
         return new CartesianChart
         {
-            Background = GetBrush("TransparentLayerBrush"),
+            Background = ThemeResources.Brush("TransparentLayerBrush"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
             LegendPosition = LegendPosition.Bottom,
-            LegendTextPaint = new SolidColorPaint(ChartPalette.AxisText),
-            LegendTextSize = 13,
+            LegendTextPaint = new SolidColorPaint(ChartPalette.LegendText),
+            LegendTextSize = 12,
             TooltipPosition = TooltipPosition.Top,
-            TooltipTextPaint = new SolidColorPaint(ChartPalette.AxisText),
+            TooltipTextPaint = new SolidColorPaint(ChartPalette.TooltipText),
             TooltipBackgroundPaint = new SolidColorPaint(ChartPalette.TooltipBackground),
-            TooltipTextSize = 13,
+            TooltipTextSize = 12,
         };
+    }
+
+    /// <summary>Luo kaavion hostiin ja palauttaa sen. Palkkikaaviot saavat animaation, viivakaaviot taustaverkon.</summary>
+    public static CartesianChart AttachChart(Border host, bool bars)
+    {
+        var chart = CreateCartesianChart();
+        host.Child = bars ? CreateBarChartSurface(chart) : CreateChartSurface(chart);
+        chart.SizeChanged += (_, _) => FitXAxisLabels(chart);
+        return chart;
+    }
+
+    /// <summary>Asettaa sarjat ja akselit ja näyttää tyhjän tilan, kun sarjoissa ei ole yhtään arvoa.</summary>
+    public static void ApplyData(
+        CartesianChart? chart,
+        IEnumerable<ISeries>? series,
+        IEnumerable<ICartesianAxis>? xAxes,
+        IEnumerable<ICartesianAxis>? yAxes,
+        string emptyText = DefaultEmptyText)
+    {
+        if (chart is null) return;
+        var seriesList = series?.ToArray() ?? Array.Empty<ISeries>();
+        chart.Series = seriesList;
+        chart.XAxes = xAxes?.ToArray() ?? Array.Empty<ICartesianAxis>();
+        chart.YAxes = yAxes?.ToArray() ?? Array.Empty<ICartesianAxis>();
+        FitXAxisLabels(chart);
+
+        var empty = !HasValues(seriesList);
+        chart.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (chart.Parent is Grid surface
+            && surface.Children.OfType<StackPanel>().FirstOrDefault(panel => EmptyStateTag.Equals(panel.Tag)) is { } emptyState)
+        {
+            emptyState.Children.OfType<TextBlock>().First().Text = emptyText;
+            emptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        }
     }
 
     public static ColumnSeries<T> CreateMatteColumnSeries<T>(string name, IReadOnlyList<T> values, int? highlightIndex = null)
     {
-        var matteFill = CreateMatteBarFill();
+        var matteFill = new SolidColorPaint(ChartPalette.BarNeutral);
         var series = new ColumnSeries<T>
         {
             Name = name,
@@ -47,7 +96,7 @@ public static class ChartTheme
 
         if (highlightIndex.HasValue)
         {
-            var highlightFill = CreateHighlightBarFill();
+            var highlightFill = new SolidColorPaint(ChartPalette.BarHighlight);
             series.PointMeasured += point =>
             {
                 if (point.Visual is null)
@@ -69,52 +118,86 @@ public static class ChartTheme
         {
             Name = name,
             Values = values,
-            Fill = CreateMutedBarFill(),
+            Fill = new SolidColorPaint(ChartPalette.BarMuted),
         };
 
         return StyleColumnSeries(series);
     }
 
-    public static ColumnSeries<T> CreateHighlightColumnSeries<T>(string name, IReadOnlyList<T> values)
+    /// <summary>
+    /// Määräsarja: lyhyillä jaksoilla mattapalkit, pitkillä (yli <c>ChartDenseSeriesThreshold</c> pistettä) viiva,
+    /// jotta palkit eivät kutistu hiusviivoiksi. Korostus koskee aina viimeisintä jaksoa.
+    /// </summary>
+    public static ICartesianSeries CreateVolumeSeries<T>(string name, IReadOnlyList<T> values, SeriesEmphasis emphasis, int? highlightIndex = null)
     {
-        var series = new ColumnSeries<T>
+        if (IsDense(values.Count))
+        {
+            return emphasis == SeriesEmphasis.Primary
+                ? CreateLineSeries(name, values, ChartPalette.Accent, area: true)
+                : CreateLineSeries(name, values, ChartPalette.Tertiary, area: false);
+        }
+
+        return emphasis == SeriesEmphasis.Primary
+            ? CreateMatteColumnSeries(name, values, highlightIndex)
+            : CreateMutedColumnSeries(name, values);
+    }
+
+    public static bool IsDense(int pointCount) => pointCount > ThemeResources.Double("ChartDenseSeriesThreshold", 60);
+
+    public static LineSeries<T> CreateLineSeries<T>(string name, IReadOnlyList<T> values, SKColor color, bool area, int scalesYAt = 0)
+    {
+        var sparse = NeedsMarkers(values);
+        var series = new LineSeries<T>
         {
             Name = name,
             Values = values,
-            Fill = CreateHighlightBarFill(),
+            Stroke = new SolidColorPaint(color) { StrokeThickness = 2 },
+            GeometryStroke = null,
+            GeometryFill = sparse ? new SolidColorPaint(color) : null,
+            GeometrySize = sparse ? 8 : 0,
+            Fill = area ? CreateAreaFill(color) : null,
+            LineSmoothness = 0.35,
+            ScalesYAt = scalesYAt,
         };
-
-        return StyleColumnSeries(series);
+        series.YToolTipLabelFormatter = point => DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue);
+        return series;
     }
 
-    public static LinearGradientPaint CreateMatteBarFill()
+    /// <summary>Edellisen jakson vertailuviiva: haalea katkoviiva ilman täyttöä ja pisteitä, piirretään nykyisen sarjan taakse.</summary>
+    public static LineSeries<T> CreateComparisonLineSeries<T>(string name, IReadOnlyList<T> values)
     {
-        return CreateVerticalGradient(
-            ChartPalette.BarNeutralTop,
-            ChartPalette.BarNeutralMid,
-            ChartPalette.BarNeutralBottom);
-    }
-
-    public static LinearGradientPaint CreateHighlightBarFill()
-    {
-        return CreateVerticalGradient(
-            ChartPalette.BarHighlightTop,
-            ChartPalette.BarHighlightMid,
-            ChartPalette.BarHighlightBottom);
+        var series = new LineSeries<T>
+        {
+            Name = name,
+            Values = values,
+            Stroke = new SolidColorPaint(ChartPalette.Tertiary)
+            {
+                StrokeThickness = 1.5f,
+                PathEffect = new DashEffect(ComparisonDashPattern),
+            },
+            GeometryStroke = null,
+            GeometryFill = null,
+            GeometrySize = 0,
+            Fill = null,
+            LineSmoothness = 0.35,
+        };
+        series.YToolTipLabelFormatter = point => DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue);
+        return series;
     }
 
     public static ColumnSeries<T> StyleColumnSeries<T>(ColumnSeries<T> series)
     {
         series.Stroke = null;
-        series.MaxBarWidth = GetDouble("ChartColumnMaxBarWidth", 42);
-        series.Padding = GetDouble("ChartColumnPadding", 8);
+        series.MaxBarWidth = ThemeResources.Double("ChartColumnMaxBarWidth", 36);
+        series.Padding = ThemeResources.Double("ChartColumnPadding", 2);
 
-        var cornerRadius = GetDouble("ChartColumnCornerRadius", 5);
+        var cornerRadius = ThemeResources.Double("ChartColumnCornerRadius", 4);
         series.Rx = cornerRadius;
         series.Ry = cornerRadius;
         series.DataPadding = new LvcPoint(
-            (float)GetDouble("ChartColumnDataPaddingX", 0.38),
-            (float)GetDouble("ChartColumnDataPaddingY", 0.12));
+            (float)ThemeResources.Double("ChartColumnDataPaddingX", 0.38),
+            (float)ThemeResources.Double("ChartColumnDataPaddingY", 0.12));
+        series.YToolTipLabelFormatter = point => DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue);
 
         return series;
     }
@@ -122,30 +205,23 @@ public static class ChartTheme
     public static StackedColumnSeries<T> StyleStackedColumnSeries<T>(StackedColumnSeries<T> series)
     {
         series.Stroke = null;
-        series.MaxBarWidth = GetDouble("ChartColumnMaxBarWidth", 42);
-        series.Padding = GetDouble("ChartColumnPadding", 8);
+        series.MaxBarWidth = ThemeResources.Double("ChartColumnMaxBarWidth", 36);
+        series.Padding = ThemeResources.Double("ChartColumnPadding", 2);
 
-        var cornerRadius = GetDouble("ChartColumnCornerRadius", 5);
+        var cornerRadius = ThemeResources.Double("ChartColumnCornerRadius", 4);
         series.Rx = cornerRadius;
         series.Ry = cornerRadius;
         series.DataPadding = new LvcPoint(
-            (float)GetDouble("ChartColumnDataPaddingX", 0.38),
-            (float)GetDouble("ChartColumnDataPaddingY", 0.12));
+            (float)ThemeResources.Double("ChartColumnDataPaddingX", 0.38),
+            (float)ThemeResources.Double("ChartColumnDataPaddingY", 0.12));
+        series.YToolTipLabelFormatter = point => DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue);
 
         return series;
     }
 
     public static CartesianChart StyleChartForBars(CartesianChart chart)
     {
-        chart.Background = GetBrush("TransparentLayerBrush");
-        chart.LegendPosition = LegendPosition.Bottom;
-        chart.LegendTextPaint = new SolidColorPaint(ChartPalette.AxisText);
-        chart.LegendTextSize = 13;
-        chart.TooltipPosition = TooltipPosition.Top;
-        chart.TooltipTextPaint = new SolidColorPaint(ChartPalette.AxisText);
-        chart.TooltipBackgroundPaint = new SolidColorPaint(ChartPalette.TooltipBackground);
-        chart.TooltipTextSize = 13;
-        chart.AnimationsSpeed = TimeSpan.FromMilliseconds(GetDouble("ChartBarAnimationMilliseconds", 420));
+        chart.AnimationsSpeed = TimeSpan.FromMilliseconds(ThemeResources.Double("ChartBarAnimationMilliseconds", 420));
         chart.EasingFunction = EasingFunctions.CubicOut;
         return chart;
     }
@@ -158,6 +234,7 @@ public static class ChartTheme
             {
                 CreateMeshBackdrop(),
                 chart,
+                CreateEmptyState(),
             },
         };
     }
@@ -171,6 +248,7 @@ public static class ChartTheme
             Children =
             {
                 chart,
+                CreateEmptyState(),
             },
         };
     }
@@ -182,12 +260,13 @@ public static class ChartTheme
 
     public static Axis StyleYAxis(Axis axis)
     {
+        axis.Labeler = DisplayFormat.AxisNumber;
         return StyleAxis(axis, showSeparators: true);
     }
 
     private static Axis StyleAxis(Axis axis, bool showSeparators)
     {
-        axis.TextSize = 13;
+        axis.TextSize = 12;
         axis.LabelsPaint = new SolidColorPaint(ChartPalette.AxisText);
         axis.SeparatorsPaint = showSeparators
             ? new SolidColorPaint(ChartPalette.GridLine) { StrokeThickness = 1 }
@@ -195,32 +274,82 @@ public static class ChartTheme
         return axis;
     }
 
-    private static LinearGradientPaint CreateMutedBarFill()
+    /// <summary>
+    /// Harvassa sarjassa (vähän mittauksia tai enimmäkseen yksittäisiä päiviä aukkojen välissä) viiva ei näy
+    /// ilman pistemerkkejä, joten niille piirretään pisteet.
+    /// </summary>
+    private static bool NeedsMarkers<T>(IReadOnlyList<T> values)
     {
-        return CreateVerticalGradient(
-            ChartPalette.BarNeutralTop.WithAlpha(150),
-            ChartPalette.BarNeutralMid.WithAlpha(118),
-            ChartPalette.BarNeutralBottom.WithAlpha(94));
+        var present = 0;
+        var isolated = 0;
+        for (var i = 0; i < values.Count; i++)
+        {
+            if (values[i] is null) continue;
+            present++;
+            var hasNeighbour = (i > 0 && values[i - 1] is not null) || (i < values.Count - 1 && values[i + 1] is not null);
+            if (!hasNeighbour) isolated++;
+        }
+
+        return present <= ThemeResources.Double("ChartSparseMarkerThreshold", 12) || isolated * 2 >= present;
     }
 
-    private static LinearGradientPaint CreateVerticalGradient(params SKColor[] colors)
+    /// <summary>Harventaa x-akselin päivämäärälabelit kaavion leveyden mukaan, jotta ne eivät mene päällekkäin.</summary>
+    private static void FitXAxisLabels(CartesianChart chart)
+    {
+        var width = chart.ActualWidth;
+        if (width <= 0) return;
+        var maxLabels = Math.Max(2, (int)(width / ThemeResources.Double("ChartXAxisLabelSlotWidth", 96)));
+        foreach (var axis in chart.XAxes.OfType<Axis>())
+        {
+            var count = axis.Labels?.Count ?? 0;
+            if (count == 0) continue;
+            axis.MinStep = Math.Max(1, Math.Ceiling((double)count / maxLabels));
+        }
+    }
+
+    private static bool HasValues(IEnumerable<ISeries> series)
+        => series.Any(item => item.Values is IEnumerable values && values.Cast<object?>().Any(value => value is not null));
+
+    private static LinearGradientPaint CreateAreaFill(SKColor color)
     {
         return new LinearGradientPaint(
-            colors,
+            new[] { color.WithAlpha((byte)ThemeResources.Double("ChartAreaFillAlpha", 36)), color.WithAlpha(0) },
             new SKPoint(0.5f, 0f),
             new SKPoint(0.5f, 1f));
     }
 
+    /// <summary>Tyhjä kaavio: haalea logo ja selitys keskellä, jotta tyhjä tila näyttää tarkoitukselliselta.</summary>
+    private static StackPanel CreateEmptyState()
+    {
+        return new StackPanel
+        {
+            Tag = EmptyStateTag,
+            Spacing = ThemeResources.Double("Space3", 12),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = Visibility.Collapsed,
+            Children =
+            {
+                new NumerisLogo { Style = (Style)Application.Current.Resources["EmptyStateLogoStyle"] },
+                new TextBlock
+                {
+                    Text = DefaultEmptyText,
+                    Style = (Style)Application.Current.Resources["EmptyStateTextStyle"],
+                },
+            },
+        };
+    }
+
     private static Viewbox CreateMeshBackdrop()
     {
-        var lineBrush = GetBrush("ChartMeshLineBrush");
-        var pointBrush = GetBrush("ChartMeshPointBrush");
+        var lineBrush = ThemeResources.Brush("ChartMeshLineBrush");
+        var pointBrush = ThemeResources.Brush("ChartMeshPointBrush");
         var canvas = new Canvas
         {
             Width = 1000,
             Height = 320,
             IsHitTestVisible = false,
-            Opacity = GetDouble("ChartMeshOpacity", 0.16),
+            Opacity = ThemeResources.Double("ChartMeshOpacity", 0.16),
             VerticalAlignment = VerticalAlignment.Bottom,
         };
 
@@ -295,22 +424,5 @@ public static class ChartTheme
             collection.Add(point);
         }
         return collection;
-    }
-
-    private static Brush GetBrush(string key)
-    {
-        if (Application.Current?.Resources.TryGetValue(key, out var value) == true && value is Brush brush)
-        {
-            return brush;
-        }
-
-        throw new InvalidOperationException($"Missing brush resource '{key}'.");
-    }
-
-    private static double GetDouble(string key, double fallback)
-    {
-        return Application.Current?.Resources.TryGetValue(key, out var value) == true && value is double number
-            ? number
-            : fallback;
     }
 }

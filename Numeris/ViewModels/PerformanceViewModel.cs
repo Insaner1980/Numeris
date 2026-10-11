@@ -9,14 +9,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
 using Microsoft.UI.Xaml.Controls;
+using Numeris.Helpers;
 using Numeris.Models;
 using Numeris.Services.Api;
 using Numeris.Services.Database.Repositories;
 using Numeris.Services.Sync;
 using Numeris.Themes;
-using SkiaSharp;
 
 namespace Numeris.ViewModels;
 
@@ -39,10 +38,12 @@ public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial string ActiveTab { get; set; } = "overview";
     [ObservableProperty] public partial string SelectedMetric { get; set; } = LargestContentfulPaintMetric;
     [ObservableProperty] public partial string SelectedFormFactor { get; set; } = "PHONE";
-    [ObservableProperty] public partial string WebVitalsStatus { get; set; } = "No data";
-    [ObservableProperty] public partial string WebVitalsDetail { get; set; } = "No CrUX data";
+    [ObservableProperty] public partial string WebVitalsStatus { get; set; } = DisplayFormat.Missing;
+    [ObservableProperty] public partial string WebVitalsDetail { get; set; } = "No CrUX field data";
     [ObservableProperty] public partial string MobileScoreText { get; set; } = "—";
+    [ObservableProperty] public partial string MobileRatingText { get; set; } = "";
     [ObservableProperty] public partial string DesktopScoreText { get; set; } = "—";
+    [ObservableProperty] public partial string DesktopRatingText { get; set; } = "";
     [ObservableProperty] public partial ObservableCollection<CruxMetricSummary> CoreVitals { get; set; } = new();
     [ObservableProperty] public partial ObservableCollection<PageSpeedLatestRun> LatestRuns { get; set; } = new();
     [ObservableProperty] public partial ObservableCollection<PageSpeedAuditIssue> AuditIssues { get; set; } = new();
@@ -54,14 +55,7 @@ public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial Axis[] PageSpeedXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] PageSpeedYAxes { get; set; } = Array.Empty<Axis>();
 
-    public string[] MetricOptions { get; } =
-    [
-        LargestContentfulPaintMetric,
-        "interaction_to_next_paint",
-        "cumulative_layout_shift",
-    ];
-
-    public string[] FormFactorOptions { get; } = ["PHONE", "DESKTOP", "TABLET", "ALL"];
+    public string CruxEmptyText => $"No CrUX history for {DisplayFormat.MetricLabel(SelectedMetric)} on {DisplayFormat.DeviceLabel(SelectedFormFactor).ToLowerInvariant()}";
 
     public PerformanceViewModel(ShellViewModel shell, PerformanceRepository performanceRepo, PerformanceSyncService sync)
     {
@@ -90,8 +84,13 @@ public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnSelectedMetricChanged(string value) => _ = LoadFromShellAsync();
-    partial void OnSelectedFormFactorChanged(string value) => _ = LoadFromShellAsync();
+    partial void OnSelectedMetricChanged(string value)
+    {
+        OnPropertyChanged(nameof(CruxEmptyText));
+        _ = LoadFromShellAsync();
+    }
+
+    partial void OnSelectedFormFactorChanged(string value) => OnSelectedMetricChanged(value);
 
     private async Task LoadFromShellAsync()
     {
@@ -131,16 +130,16 @@ public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
             if (_disposed || loadVersion != _loadVersion) return;
 
             var vitals = await vitalsTask;
-            ReplaceCollection(CoreVitals, vitals);
+            CoreVitals.ReplaceWith(vitals);
             BuildVitalsSummary(vitals);
             BuildCruxTrend(await cruxTrendTask);
 
             var runs = await runsTask;
-            ReplaceCollection(LatestRuns, runs);
+            LatestRuns.ReplaceWith(runs);
             BuildPageSpeedSummary(runs);
             BuildPageSpeedTrend(await scoreTrendTask);
-            ReplaceCollection(AuditIssues, await issuesTask);
-            ReplaceCollection(Urls, await urlsTask);
+            AuditIssues.ReplaceWith(await issuesTask);
+            Urls.ReplaceWith(await urlsTask);
         }
         finally
         {
@@ -192,63 +191,61 @@ public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
 
     private void BuildVitalsSummary(List<CruxMetricSummary> vitals)
     {
-        if (vitals.Count == 0)
+        var measured = vitals.Where(v => v.Status is "Pass" or "Warn" or "Fail").ToList();
+        if (measured.Count == 0)
         {
-            WebVitalsStatus = "No data";
-            WebVitalsDetail = "No CrUX data";
+            WebVitalsStatus = DisplayFormat.Missing;
+            WebVitalsDetail = "No CrUX field data";
             return;
         }
 
-        WebVitalsStatus = "No data";
-        if (vitals.Any(v => v.Status == "Fail")) WebVitalsStatus = "Fail";
-        else if (vitals.Any(v => v.Status == "Warn")) WebVitalsStatus = "Warn";
-        else if (vitals.Any(v => v.Status == "Pass")) WebVitalsStatus = "Pass";
-        WebVitalsDetail = $"{vitals.Count(v => v.Metric == LargestContentfulPaintMetric)} LCP, {vitals.Count(v => v.Metric == "interaction_to_next_paint")} INP, {vitals.Count(v => v.Metric == "cumulative_layout_shift")} CLS";
+        var status = "Pass";
+        if (measured.Any(v => v.Status == "Fail")) status = "Fail";
+        else if (measured.Any(v => v.Status == "Warn")) status = "Warn";
+        WebVitalsStatus = DisplayFormat.VitalsStatus(status);
+        WebVitalsDetail = $"{measured.Count(v => v.Status == "Pass")} of {measured.Count} field metrics pass";
     }
 
     private void BuildPageSpeedSummary(IReadOnlyList<PageSpeedLatestRun> runs)
     {
-        MobileScoreText = ScoreText(runs.Where(r => r.Strategy == "MOBILE").Select(r => r.PerformanceScore));
-        DesktopScoreText = ScoreText(runs.Where(r => r.Strategy == "DESKTOP").Select(r => r.PerformanceScore));
+        var mobile = runs.Where(r => r.Strategy == "MOBILE").Select(r => r.PerformanceScore).ToArray();
+        var desktop = runs.Where(r => r.Strategy == "DESKTOP").Select(r => r.PerformanceScore).ToArray();
+        MobileScoreText = ScoreText(mobile);
+        DesktopScoreText = ScoreText(desktop);
+        MobileRatingText = RatingText(mobile);
+        DesktopRatingText = RatingText(desktop);
     }
 
     private void BuildCruxTrend(IReadOnlyList<CruxTrendPoint> rows)
     {
-        CruxSeries = new ISeries[]
-        {
-            new LineSeries<double?>
-            {
-                Name = MetricLabel(SelectedMetric),
-                Values = rows.Select(r => r.P75).ToArray(),
-                Stroke = new SolidColorPaint(ChartPalette.Accent) { StrokeThickness = 2 },
-                GeometryStroke = new SolidColorPaint(ChartPalette.Accent) { StrokeThickness = 2 },
-                GeometryFill = new SolidColorPaint(ChartPalette.Accent),
-                Fill = new SolidColorPaint(ChartPalette.Accent.WithAlpha(40)),
-                GeometrySize = 0,
-                LineSmoothness = 0.4,
-            },
-        };
-        CruxXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = rows.Select(r => ShortDate(r.CollectionEnd)).ToArray() }) };
+        var ordered = rows.OrderBy(r => r.CollectionEnd, StringComparer.Ordinal).ToArray();
+        CruxSeries = new ISeries[] { ChartTheme.CreateLineSeries(MetricLabel(SelectedMetric), ordered.Select(r => r.P75).ToArray(), ChartPalette.Accent, area: true) };
+        CruxXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(ordered.Select(r => r.CollectionEnd)) }) };
         CruxYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
     }
 
+    /// <summary>Yksi piste päivää kohden (päivän viimeisin ajo), jotta useat ajot eivät toista samaa akselin päivää.</summary>
     private void BuildPageSpeedTrend(IReadOnlyList<PageSpeedScorePoint> rows)
     {
-        var labels = rows.Select(r => r.AnalysisUtc).Distinct().OrderBy(v => v).Select(ShortDateTime).ToArray();
-        var dates = rows.Select(r => r.AnalysisUtc).Distinct().OrderBy(v => v).ToArray();
+        var dates = DateSeries.ContinuousDates(rows.Select(r => DayOf(r.AnalysisUtc)));
         PageSpeedSeries = new ISeries[]
-        {
-            ChartTheme.CreateMatteColumnSeries("Mobile", ScoreValues(rows, dates, "MOBILE")),
-            ChartTheme.CreateMutedColumnSeries("Desktop", ScoreValues(rows, dates, "DESKTOP")),
-        };
-        PageSpeedXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
+            {
+                ChartTheme.CreateLineSeries("Mobile", ScoreValues(rows, dates, "MOBILE"), ChartPalette.Accent, area: false),
+                ChartTheme.CreateLineSeries("Desktop", ScoreValues(rows, dates, "DESKTOP"), ChartPalette.Secondary, area: false),
+            };
+        PageSpeedXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         PageSpeedYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0, MaxLimit = 100 }) };
     }
 
     private static double?[] ScoreValues(IReadOnlyList<PageSpeedScorePoint> rows, string[] dates, string strategy)
         => dates
-            .Select(date => rows.FirstOrDefault(r => r.AnalysisUtc == date && r.Strategy == strategy)?.PerformanceScore * 100.0)
+            .Select(date => rows
+                .Where(r => r.Strategy == strategy && DayOf(r.AnalysisUtc) == date)
+                .OrderByDescending(r => r.AnalysisUtc, StringComparer.Ordinal)
+                .FirstOrDefault()?.PerformanceScore * 100.0)
             .ToArray();
+
+    private static string DayOf(string analysisUtc) => analysisUtc.Length >= 10 ? analysisUtc[..10] : analysisUtc;
 
     private static string ScoreText(IEnumerable<double?> scores)
     {
@@ -259,6 +256,12 @@ public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
         return min == max ? min : $"{min}–{max}";
     }
 
+    private static string RatingText(IEnumerable<double?> scores)
+    {
+        var values = scores.Where(score => score.HasValue).ToArray();
+        return values.Length == 0 ? "No PageSpeed run yet" : $"Lowest rating: {DisplayFormat.ScoreRating(values.Min())}";
+    }
+
     private static string MetricLabel(string metric)
         => metric switch
         {
@@ -267,28 +270,4 @@ public sealed partial class PerformanceViewModel : ObservableObject, IDisposable
             "cumulative_layout_shift" => "CLS p75 (unitless)",
             _ => metric,
         };
-
-    private static string ShortDate(string isoDate)
-    {
-        if (DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return $"{d.Month}/{d.Day}";
-        }
-        return isoDate;
-    }
-
-    private static string ShortDateTime(string value)
-    {
-        if (DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d))
-        {
-            return $"{d.Month}/{d.Day}";
-        }
-        return value;
-    }
-
-    private static void ReplaceCollection<T>(ObservableCollection<T> target, IEnumerable<T> source)
-    {
-        target.Clear();
-        foreach (var item in source) target.Add(item);
-    }
 }

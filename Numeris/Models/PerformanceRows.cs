@@ -1,4 +1,5 @@
 using System.Globalization;
+using Numeris.Helpers;
 
 namespace Numeris.Models;
 
@@ -30,15 +31,18 @@ public sealed class CruxMetricSummary
     {
         get
         {
-            if (P75 is not double value) return "—";
-            var unit = Metric is "largest_contentful_paint" or "interaction_to_next_paint" ? " ms" : "";
-            return value.ToString(CultureInfo.CurrentCulture) + unit;
+            if (P75 is not double value) return DisplayFormat.Missing;
+            return Metric is "largest_contentful_paint" or "interaction_to_next_paint"
+                ? DisplayFormat.Milliseconds(value)
+                : value.ToString("0.##", DisplayFormat.Culture);
         }
     }
     public double? GoodDensity { get; set; }
     public double? NeedsImprovementDensity { get; set; }
     public double? PoorDensity { get; set; }
     public string Status { get; set; } = "No data";
+    public string StatusText => Status == "No data" ? Status : DisplayFormat.VitalsStatus(Status);
+    public string TargetText => TargetType == "origin" ? "Whole site" : DisplayFormat.PathFromUrl(Target);
 }
 
 public sealed class CruxTrendPoint
@@ -75,6 +79,7 @@ public sealed class PageSpeedLatestRun
     public double? PerformanceScore { get; set; }
     public string PerformanceScoreText => PerformanceScore.HasValue
         ? (PerformanceScore.Value * 100.0).ToString("0", CultureInfo.InvariantCulture) : "—";
+    public string RatingText => DisplayFormat.ScoreRating(PerformanceScore);
     public double? AccessibilityScore { get; set; }
     public double? BestPracticesScore { get; set; }
     public double? SeoScore { get; set; }
@@ -111,6 +116,7 @@ public sealed class PageSpeedAuditIssue
     public string Title { get; set; } = "";
     public double? Score { get; set; }
     public string DisplayValue { get; set; } = "";
+    public bool HasDisplayValue => !string.IsNullOrWhiteSpace(DisplayValue);
     public double? NumericValue { get; set; }
     public string NumericUnit { get; set; } = "";
 }

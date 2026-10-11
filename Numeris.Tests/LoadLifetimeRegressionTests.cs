@@ -10,6 +10,8 @@ using Numeris.ViewModels;
 
 internal static class LoadLifetimeRegressionTests
 {
+    private static readonly string[] AvailableDomains = ["all", "test.example"];
+
     public static void ShellLoadsReportReadFailures()
     {
         foreach (var reportType in new[] { typeof(DashboardViewModel), typeof(CloudflareViewModel), typeof(SearchConsoleViewModel),
@@ -26,6 +28,7 @@ internal static class LoadLifetimeRegressionTests
             var shell = (ShellViewModel)RuntimeHelpers.GetUninitializedObject(typeof(ShellViewModel));
             typeof(ShellViewModel).GetField("<SelectedDomain>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, "test.example");
             typeof(ShellViewModel).GetField("<SelectedPeriod>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, Period.Last7Days);
+            typeof(ShellViewModel).GetField("<AvailableDomains>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, AvailableDomains);
             var report = RuntimeHelpers.GetUninitializedObject(reportType);
             foreach (var field in reportType.GetFields(BindingFlags.Instance | BindingFlags.NonPublic))
             {
@@ -59,6 +62,7 @@ internal static class LoadLifetimeRegressionTests
             var shell = (ShellViewModel)RuntimeHelpers.GetUninitializedObject(typeof(ShellViewModel));
             typeof(ShellViewModel).GetField("<SelectedDomain>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, "test.example");
             typeof(ShellViewModel).GetField("<SelectedPeriod>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, Period.Last7Days);
+            typeof(ShellViewModel).GetField("<AvailableDomains>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(shell, AvailableDomains);
             var report = RuntimeHelpers.GetUninitializedObject(reportType);
             foreach (var field in reportType.GetFields(BindingFlags.Instance | BindingFlags.NonPublic))
             {

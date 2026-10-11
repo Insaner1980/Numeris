@@ -21,6 +21,8 @@ namespace Numeris.ViewModels;
 
 public sealed partial class BingViewModel : ObservableObject, IDisposable
 {
+    private const string DateFormat = "yyyy-MM-dd";
+
     private readonly ShellViewModel _shell;
     private int _loadVersion;
     private bool _disposed;
@@ -39,8 +41,14 @@ public sealed partial class BingViewModel : ObservableObject, IDisposable
     [ObservableProperty] public partial Axis[] TrafficXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] TrafficYAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial string TotalClicksText { get; set; } = "—";
+    [ObservableProperty] public partial double? ClicksChangePct { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<double>? ClicksTrend { get; set; }
     [ObservableProperty] public partial string TotalImpressionsText { get; set; } = "—";
+    [ObservableProperty] public partial double? ImpressionsChangePct { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<double>? ImpressionsTrend { get; set; }
     [ObservableProperty] public partial string CtrText { get; set; } = "—";
+    [ObservableProperty] public partial double? CtrChangePct { get; set; }
+    [ObservableProperty] public partial string CoverageText { get; set; } = "";
     [ObservableProperty] public partial ObservableCollection<BingQueryRow> Queries { get; set; } = new();
     [ObservableProperty] public partial ObservableCollection<BingPageRow> Pages { get; set; } = new();
     [ObservableProperty] public partial ObservableCollection<BingRawMethodSummary> CrawlSummaries { get; set; } = new();
@@ -96,25 +104,27 @@ public sealed partial class BingViewModel : ObservableObject, IDisposable
         try
         {
             var range = _shell.SelectedPeriod.ToDateRange();
-            var start = range.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var end = range.End.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var start = range.Start.ToString(DateFormat, CultureInfo.InvariantCulture);
+            var end = range.End.ToString(DateFormat, CultureInfo.InvariantCulture);
+            var prevStart = range.Start.AddDays(-range.Days).ToString(DateFormat, CultureInfo.InvariantCulture);
+            var prevEnd = range.Start.AddDays(-1).ToString(DateFormat, CultureInfo.InvariantCulture);
             var siteUrl = SelectedBingSiteUrl();
 
             var trafficTask = _bingRepo.GetTrafficDailyAsync(siteUrl, start, end);
+            var previousTrafficTask = _bingRepo.GetTrafficDailyAsync(siteUrl, prevStart, prevEnd);
             var queriesTask = _bingRepo.GetQueriesAsync(siteUrl, start, end, QuerySortBy, 100);
             var pagesTask = _bingRepo.GetPagesAsync(siteUrl, start, end, 50);
             var summariesTask = _bingRepo.GetRawMethodSummaryAsync(siteUrl);
             var issuesTask = _bingRepo.GetCrawlIssueItemsAsync(siteUrl, 50);
 
-            await Task.WhenAll(trafficTask, queriesTask, pagesTask, summariesTask, issuesTask);
+            await Task.WhenAll(trafficTask, previousTrafficTask, queriesTask, pagesTask, summariesTask, issuesTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
-            var traffic = await trafficTask;
-            BuildTraffic(traffic);
-            ReplaceCollection(Queries, await queriesTask);
-            ReplaceCollection(Pages, await pagesTask);
-            ReplaceCollection(CrawlSummaries, await summariesTask);
-            ReplaceCollection(CrawlIssues, await issuesTask);
+            BuildTraffic(await trafficTask, await previousTrafficTask, range.Days);
+            Queries.ReplaceWith(await queriesTask);
+            Pages.ReplaceWith(await pagesTask);
+            CrawlSummaries.ReplaceWith(await summariesTask);
+            CrawlIssues.ReplaceWith(await issuesTask);
         }
         finally
         {
@@ -159,43 +169,46 @@ public sealed partial class BingViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void BuildTraffic(IReadOnlyList<BingTrafficDay> rows)
+    private void BuildTraffic(List<BingTrafficDay> rows, IReadOnlyList<BingTrafficDay> previousRows, int days)
     {
-        TotalClicksText = rows.Sum(r => r.Clicks).ToString("N0", CultureInfo.InvariantCulture);
-        TotalImpressionsText = rows.Sum(r => r.Impressions).ToString("N0", CultureInfo.InvariantCulture);
+        var clicks = rows.Sum(r => r.Clicks);
         var impressions = rows.Sum(r => r.Impressions);
-        CtrText = impressions > 0
-            ? $"{((double)rows.Sum(r => r.Clicks) / impressions * 100.0).ToString("0.0", CultureInfo.InvariantCulture)}%"
-            : "—";
+        var previousClicks = previousRows.Sum(r => r.Clicks);
+        var previousImpressions = previousRows.Sum(r => r.Impressions);
+        var currentDays = rows.Select(r => r.Date).Distinct().Count();
+        var previousDays = previousRows.Select(r => r.Date).Distinct().Count();
+        var ctr = impressions > 0 ? (double)clicks / impressions : 0;
+        var previousCtr = previousImpressions > 0 ? (double)previousClicks / previousImpressions : 0;
 
-        var clicks = ChartTheme.CreateMatteColumnSeries("Clicks", rows.Select(r => r.Clicks).ToArray());
-        var impressionsSeries = ChartTheme.CreateMutedColumnSeries("Impressions", rows.Select(r => r.Impressions).ToArray());
-        impressionsSeries.ScalesYAt = 1;
+        TotalClicksText = rows.Count > 0 ? DisplayFormat.Number(clicks) : DisplayFormat.Missing;
+        TotalImpressionsText = rows.Count > 0 ? DisplayFormat.Number(impressions) : DisplayFormat.Missing;
+        CtrText = impressions > 0 ? DisplayFormat.Percent(ctr) : DisplayFormat.Missing;
+        ClicksChangePct = PeriodComparison.CompleteChange(previousClicks, clicks, previousDays, currentDays, days);
+        ImpressionsChangePct = PeriodComparison.CompleteChange(previousImpressions, impressions, previousDays, currentDays, days);
+        CtrChangePct = PeriodComparison.CompleteChange(previousCtr, ctr, previousDays, currentDays, days);
 
-        TrafficSeries = new ISeries[] { clicks, impressionsSeries };
-        TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = rows.Select(r => ShortDate(r.Date)).ToArray() }) };
+        var dates = DateSeries.ContinuousDates(rows.Select(r => r.Date));
+        var dailyClicks = DateSeries.Align(dates, DateSeries.SumByDate(rows, r => r.Date, r => r.Clicks));
+        var dailyImpressions = DateSeries.Align(dates, DateSeries.SumByDate(rows, r => r.Date, r => r.Impressions));
+        ClicksTrend = DateSeries.Trend(dailyClicks);
+        ImpressionsTrend = DateSeries.Trend(dailyImpressions);
+        CoverageText = rows.Count > 0
+            ? $"{currentDays} of {days} days with data, through {DisplayFormat.ShortDate(dates[^1])}"
+            : "No Bing data for this period";
+
+        TrafficSeries = new ISeries[]
+            {
+                ChartTheme.CreateLineSeries("Clicks", dailyClicks, ChartPalette.Accent, area: true),
+                ChartTheme.CreateLineSeries("Impressions", dailyImpressions, ChartPalette.Secondary, area: false, scalesYAt: 1),
+            };
+        TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         TrafficYAxes = new[]
         {
             ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }),
-            ChartTheme.StyleYAxis(new Axis { MinLimit = 0, Position = LiveChartsCore.Measure.AxisPosition.End }),
+            ChartTheme.StyleYAxis(new Axis { MinLimit = 0, Position = LiveChartsCore.Measure.AxisPosition.End, ShowSeparatorLines = false }),
         };
     }
 
     private string SelectedBingSiteUrl()
         => _shell.SelectedDomain == "all" ? "all" : SiteIdentity.NormalizeHomePageUrl(_shell.SelectedDomain);
-
-    private static string ShortDate(string isoDate)
-    {
-        if (DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return $"{d.Month}/{d.Day}";
-        }
-        return isoDate;
-    }
-
-    private static void ReplaceCollection<T>(ObservableCollection<T> target, IEnumerable<T> source)
-    {
-        target.Clear();
-        foreach (var item in source) target.Add(item);
-    }
 }

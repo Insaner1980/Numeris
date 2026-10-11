@@ -9,7 +9,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
 using Microsoft.UI.Xaml.Controls;
 using Numeris.Controls;
 using Numeris.Helpers;
@@ -18,7 +17,6 @@ using Numeris.Services.Api;
 using Numeris.Services.Database.Repositories;
 using Numeris.Services.Sync;
 using Numeris.Themes;
-using SkiaSharp;
 
 namespace Numeris.ViewModels;
 
@@ -47,8 +45,16 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial Axis[] OverviewXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] OverviewYAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial string TotalClicksText { get; set; } = "—";
+    [ObservableProperty] public partial double? ClicksChangePct { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<double>? ClicksTrend { get; set; }
     [ObservableProperty] public partial string TotalImpressionsText { get; set; } = "—";
+    [ObservableProperty] public partial double? ImpressionsChangePct { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<double>? ImpressionsTrend { get; set; }
+    [ObservableProperty] public partial string CtrText { get; set; } = "—";
+    [ObservableProperty] public partial double? CtrChangePct { get; set; }
     [ObservableProperty] public partial string AvgPositionText { get; set; } = "—";
+    [ObservableProperty] public partial double? PositionChangePct { get; set; }
+    [ObservableProperty] public partial string CoverageText { get; set; } = "";
     // Queries
     [ObservableProperty] public partial ObservableCollection<SearchQuery> Queries { get; set; } = new();
     private List<SearchQuery> _allQueries = new();
@@ -60,6 +66,7 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial ISeries[] DevicesSeries { get; set; } = Array.Empty<ISeries>();
     [ObservableProperty] public partial Axis[] DevicesXAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial Axis[] DevicesYAxes { get; set; } = Array.Empty<Axis>();
+    [ObservableProperty] public partial List<BarRow> DeviceTotals { get; set; } = new();
     // Indexing
     [ObservableProperty] public partial ObservableCollection<SitemapUrl> SitemapUrls { get; set; } = new();
     [ObservableProperty] public partial string IndexingSummaryText { get; set; } = "—";
@@ -125,7 +132,7 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
                 try
                 {
                     var progress = new Progress<IndexingInspectionResult>(p =>
-                        IndexingDetailText = $"{site}: checked {p.UrlsChecked + p.Errors} / {p.TotalUrls} URLs");
+                        IndexingDetailText = $"{site}: checked {p.UrlsChecked + p.Errors} of {p.TotalUrls} URLs");
                     var inspected = await _sync.InspectSitemapUrlsAsync(site, progress);
                     result.UrlsChecked += inspected.UrlsChecked;
                     result.Errors += inspected.Errors;
@@ -141,7 +148,7 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
             if (result.Errors > 0 && result.UrlsChecked == 0)
                 IndexingDetailText = $"Inspection failed for all URLs: {result.FirstError ?? "unknown error"}";
             else if (result.Errors > 0)
-                IndexingDetailText = $"Checked {result.UrlsChecked} URLs; {result.Errors} failed";
+                IndexingDetailText = $"Checked {result.UrlsChecked} URLs, {result.Errors} failed";
             else
                 IndexingDetailText = $"Checked {result.UrlsChecked} URLs";
             if (result.Errors > 0)
@@ -190,6 +197,7 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
             var domain = _shell.SelectedDomain;
 
             var dailyTask = _scRepo.GetSearchDailyAsync(domain, startStr, endStr);
+            var previousDailyTask = _scRepo.GetSearchDailyAsync(domain, prevStart, prevEnd);
             var queriesTask = _scRepo.GetQueriesAsync(domain, startStr, endStr, QuerySortBy, 100);
             var pagesTask = _scRepo.GetPagesAsync(domain, startStr, endStr, 50);
             var devicesTask = _scRepo.GetDevicesAsync(domain, startStr, endStr);
@@ -201,15 +209,15 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
                 : _scRepo.GetDecliningPagesAsync(domain, startStr, endStr, prevStart, prevEnd, 10, 5);
             var sitemapTask = _sitemapRepo.ListUrlsAsync(domain);
 
-            await Task.WhenAll(dailyTask, queriesTask, pagesTask, devicesTask, newQueriesTask, decliningTask, sitemapTask);
+            await Task.WhenAll(dailyTask, previousDailyTask, queriesTask, pagesTask, devicesTask, newQueriesTask, decliningTask, sitemapTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
-            BuildOverview(await dailyTask);
+            BuildOverview(await dailyTask, await previousDailyTask, range.Days);
             _allQueries = await queriesTask;
             ApplyQueryFilter();
-            ReplaceCollection(NewQueries, await newQueriesTask);
-            ReplaceCollection(Pages, await pagesTask);
-            ReplaceCollection(DecliningPages, await decliningTask);
+            NewQueries.ReplaceWith(await newQueriesTask);
+            Pages.ReplaceWith(await pagesTask);
+            DecliningPages.ReplaceWith(await decliningTask);
             BuildDevicesChart(await devicesTask);
             BuildIndexing(await sitemapTask);
         }
@@ -241,7 +249,7 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
             }
             await LoadAsync();
             RefreshSeverity = InfoBarSeverity.Success;
-            RefreshStatusMessage = $"Search Console updated: {result.RecordsUpserted} rows saved.";
+            RefreshStatusMessage = $"Search Console updated: {DisplayFormat.Number(result.RecordsUpserted)} rows saved.";
 
             if (ActiveTab == "indexing")
             {
@@ -265,53 +273,74 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
         var filtered = string.IsNullOrEmpty(filter)
             ? _allQueries
             : _allQueries.Where(q => q.Query.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToList();
-        ReplaceCollection(Queries, filtered);
+        Queries.ReplaceWith(filtered);
     }
 
-    private void BuildOverview(IReadOnlyList<SearchDay> rows)
+    private void BuildOverview(List<SearchDay> rows, IReadOnlyList<SearchDay> previousRows, int days)
     {
-        var labels = rows.Select(r => ShortDate(r.Date)).ToArray();
+        var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
+        var clicks = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.TotalClicks));
+        var impressions = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.TotalImpressions));
         OverviewSeries = new ISeries[]
-        {
-            CreateLine("Clicks", rows.Select(r => r.TotalClicks).ToArray(), ChartPalette.Accent, fill: true, scalesYAt: 0),
-            CreateLine("Impressions", rows.Select(r => r.TotalImpressions).ToArray(), ChartPalette.Secondary, fill: false, scalesYAt: 1),
-        };
-        OverviewXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
+            {
+                ChartTheme.CreateLineSeries("Clicks", clicks, ChartPalette.Accent, area: true),
+                ChartTheme.CreateLineSeries("Impressions", impressions, ChartPalette.Secondary, area: false, scalesYAt: 1),
+            };
+        OverviewXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         OverviewYAxes = new[]
         {
             ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }),
-            ChartTheme.StyleYAxis(new Axis { MinLimit = 0, Position = LiveChartsCore.Measure.AxisPosition.End })
+            ChartTheme.StyleYAxis(new Axis { MinLimit = 0, Position = LiveChartsCore.Measure.AxisPosition.End, ShowSeparatorLines = false }),
         };
 
-        TotalClicksText = rows.Sum(r => r.TotalClicks).ToString("N0", CultureInfo.CurrentCulture);
-        TotalImpressionsText = rows.Sum(r => r.TotalImpressions).ToString("N0", CultureInfo.CurrentCulture);
+        var current = Totals(rows);
+        var previous = Totals(previousRows);
+        var currentDays = rows.Select(row => row.Date).Distinct().Count();
+        var previousDays = previousRows.Select(row => row.Date).Distinct().Count();
+        var hasData = rows.Count > 0;
+
+        TotalClicksText = hasData ? DisplayFormat.Number(current.Clicks) : DisplayFormat.Missing;
+        TotalImpressionsText = hasData ? DisplayFormat.Number(current.Impressions) : DisplayFormat.Missing;
+        CtrText = current.Impressions > 0 ? DisplayFormat.Percent(current.Ctr) : DisplayFormat.Missing;
+        AvgPositionText = current.Impressions > 0 ? DisplayFormat.Decimal(current.Position) : DisplayFormat.Missing;
+        ClicksChangePct = PeriodComparison.CompleteChange(previous.Clicks, current.Clicks, previousDays, currentDays, days);
+        ImpressionsChangePct = PeriodComparison.CompleteChange(previous.Impressions, current.Impressions, previousDays, currentDays, days);
+        CtrChangePct = PeriodComparison.CompleteChange(previous.Ctr, current.Ctr, previousDays, currentDays, days);
+        PositionChangePct = PeriodComparison.CompleteChange(previous.Position, current.Position, previousDays, currentDays, days);
+        ClicksTrend = DateSeries.Trend(clicks);
+        ImpressionsTrend = DateSeries.Trend(impressions);
+        CoverageText = hasData
+            ? $"{currentDays} of {days} days with data, through {DisplayFormat.ShortDate(dates[^1])}"
+            : "No Search Console data for this period";
+    }
+
+    private static (long Clicks, long Impressions, double Ctr, double Position) Totals(IReadOnlyList<SearchDay> rows)
+    {
+        var clicks = rows.Sum(r => r.TotalClicks);
         var impressions = rows.Sum(r => r.TotalImpressions);
-        AvgPositionText = impressions > 0
-            ? (rows.Sum(r => r.AvgPosition * r.TotalImpressions) / impressions).ToString("0.0", CultureInfo.CurrentCulture)
-            : "—";
+        var ctr = impressions > 0 ? (double)clicks / impressions : 0;
+        var position = impressions > 0 ? rows.Sum(r => r.AvgPosition * r.TotalImpressions) / impressions : 0;
+        return (clicks, impressions, ctr, position);
     }
 
     private void BuildDevicesChart(IReadOnlyList<SearchDeviceDay> rows)
     {
-        var dates = rows.Select(r => r.Date).Distinct().OrderBy(d => d).ToArray();
-        var labels = dates.Select(ShortDate).ToArray();
-        var devices = rows.Select(r => r.Device).Distinct().OrderBy(d => d).ToArray();
+        var dates = DateSeries.ContinuousDates(rows.Select(r => r.Date));
+        var devices = rows.GroupBy(r => r.Device)
+            .Select(group => (Device: group.Key, Clicks: group.Sum(r => r.Clicks)))
+            .OrderByDescending(device => device.Clicks)
+            .ToArray();
 
-        var series = new List<ISeries>();
-        for (var i = 0; i < devices.Length; i++)
-        {
-            var device = devices[i];
-            var dict = rows.Where(r => r.Device == device)
-                            .GroupBy(r => r.Date)
-                            .ToDictionary(g => g.Key, g => g.Sum(r => r.Clicks));
-            var values = dates.Select(d => dict.TryGetValue(d, out var v) ? v : 0L).ToArray();
-            series.Add(i == 0
-                ? ChartTheme.CreateMatteColumnSeries(device, values)
-                : ChartTheme.CreateMutedColumnSeries(device, values));
-        }
-        DevicesSeries = series.ToArray();
-        DevicesXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = labels }) };
+        DevicesSeries = devices
+            .Select((device, index) => (ISeries)ChartTheme.CreateLineSeries(
+                DisplayFormat.DeviceLabel(device.Device),
+                DateSeries.Align(dates, DateSeries.SumByDate(rows.Where(r => r.Device == device.Device), r => r.Date, r => r.Clicks)),
+                ChartPalette.Series(index),
+                area: index == 0))
+            .ToArray();
+        DevicesXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };
         DevicesYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
+        DeviceTotals = devices.Select(device => new BarRow { Label = DisplayFormat.DeviceLabel(device.Device), Value = device.Clicks }).ToList();
     }
 
     private void BuildIndexing(IReadOnlyList<SitemapUrl> urls)
@@ -323,45 +352,14 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
         IndexingSummaryText = active.Count switch
         {
             0 => "No sitemap data",
-            _ when inspected == 0 => $"{active.Count} URLs in sitemap",
-            _ => $"{indexed} indexed by URL Inspection",
+            _ when inspected == 0 => $"{DisplayFormat.Number(active.Count)} URLs in sitemap",
+            _ => $"{DisplayFormat.Number(indexed)} of {DisplayFormat.Number(inspected)} URLs indexed",
         };
         IndexingDetailText = active.Count switch
         {
-            0 => "Refresh sitemap on Health page",
-            _ when inspected == 0 => "Page indexing totals are not available in Numeris yet",
-            _ => $"{inspected} inspected sitemap URLs; Google Search Console's Page indexing report can differ because it is a separate aggregate report",
+            0 => "Refresh the sitemap on the Health page",
+            _ when inspected == 0 => "Not inspected yet. Refresh this tab to run URL Inspection.",
+            _ => "Based on URL Inspection of sitemap URLs. Search Console's page indexing report is a separate aggregate and can differ.",
         };
-    }
-
-    private static LineSeries<long> CreateLine(string name, long[] values, SKColor color, bool fill, int scalesYAt = 0)
-    {
-        return new LineSeries<long>
-        {
-            Name = name,
-            Values = values,
-            Stroke = new SolidColorPaint(color) { StrokeThickness = 2 },
-            GeometryStroke = new SolidColorPaint(color) { StrokeThickness = 2 },
-            GeometryFill = new SolidColorPaint(color),
-            Fill = fill ? new SolidColorPaint(color.WithAlpha(40)) : null,
-            GeometrySize = 0,
-            LineSmoothness = 0.4,
-            ScalesYAt = scalesYAt,
-        };
-    }
-
-    private static string ShortDate(string isoDate)
-    {
-        if (DateTime.TryParseExact(isoDate, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
-        {
-            return $"{d.Month}/{d.Day}";
-        }
-        return isoDate;
-    }
-
-    private static void ReplaceCollection<T>(ObservableCollection<T> target, IEnumerable<T> source)
-    {
-        target.Clear();
-        foreach (var item in source) target.Add(item);
     }
 }

@@ -4,6 +4,8 @@ using LiveChartsCore.SkiaSharpView.WinUI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Numeris.Helpers;
+using Numeris.Models;
 using Numeris.Themes;
 using Numeris.ViewModels;
 
@@ -28,7 +30,7 @@ public sealed partial class BingPage : Page
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        BuildBarChart(ref _trafficChart, TrafficChartHost);
+        _trafficChart ??= ChartTheme.AttachChart(TrafficChartHost, bars: false);
 
         await Shell.RefreshAvailableDomainsAsync();
         if (!IsLoaded) return;
@@ -36,9 +38,9 @@ public sealed partial class BingPage : Page
         DomainCombo.ItemsSource = Shell.AvailableDomains;
         DomainCombo.SelectedItem = Shell.SelectedDomain;
         PeriodSelector.SelectedPeriod = Shell.SelectedPeriod;
-        QuerySortCombo.ItemsSource = new[] { "clicks", "impressions", "ctr", "position" };
-        QuerySortCombo.SelectedItem = ViewModel.QuerySortBy;
-        TabBar.SelectedItem = TabBar.Items[0];
+        QuerySortCombo.ItemsSource = SelectOption.QuerySorts;
+        QuerySortCombo.SelectedItem = SelectOption.Find(SelectOption.QuerySorts, ViewModel.QuerySortBy);
+        TabBar.SelectTab(Shell.TakePendingTab("bing"));
         _wiringUi = false;
 
         ViewModel.PropertyChanged += OnViewModelChanged;
@@ -63,20 +65,8 @@ public sealed partial class BingPage : Page
         }
     }
 
-    private static void BuildBarChart(ref CartesianChart? chart, Border host)
-    {
-        if (chart is not null) return;
-        chart = ChartTheme.CreateCartesianChart();
-        host.Child = ChartTheme.CreateBarChartSurface(chart);
-    }
-
     private void ApplyChartData()
-    {
-        if (_trafficChart is null) return;
-        _trafficChart.Series = ViewModel.TrafficSeries;
-        _trafficChart.XAxes = ViewModel.TrafficXAxes;
-        _trafficChart.YAxes = ViewModel.TrafficYAxes;
-    }
+        => ChartTheme.ApplyData(_trafficChart, ViewModel.TrafficSeries, ViewModel.TrafficXAxes, ViewModel.TrafficYAxes);
 
     private void TabBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -104,7 +94,7 @@ public sealed partial class BingPage : Page
     private void QuerySortCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_wiringUi) return;
-        if (QuerySortCombo.SelectedItem is string s) ViewModel.QuerySortBy = s;
+        if (QuerySortCombo.SelectedItem is SelectOption option) ViewModel.QuerySortBy = option.Value;
     }
 
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)

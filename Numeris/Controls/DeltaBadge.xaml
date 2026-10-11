@@ -6,16 +6,13 @@
 
     <Border Padding="{StaticResource DeltaBadgePadding}"
             CornerRadius="{StaticResource DeltaBadgeCornerRadius}"
-            Background="{StaticResource ControlSurfaceBrush}"
-            BorderBrush="{StaticResource NumerisCardBorderBrush}"
-            BorderThickness="1"
-            MinHeight="24">
+            Background="{x:Bind DeltaBackground, Mode=OneTime}">
         <TextBlock Text="{x:Bind DisplayText, Mode=OneTime}"
                    Foreground="{x:Bind DeltaBrush, Mode=OneTime}"
-                   Style="{ThemeResource CaptionTextBlockStyle}"
                    FontFamily="{StaticResource NumerisFontFamily}"
                    FontSize="12"
                    FontWeight="SemiBold"
+                   Typography.NumeralAlignment="Tabular"
                    TextTrimming="CharacterEllipsis"
                    MaxLines="1" />
     </Border>

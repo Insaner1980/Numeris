@@ -189,7 +189,7 @@ internal static class OverviewRegressionTests
         var bing = new BingRepository(database);
         var sitemap = new SitemapRepository(database);
         var performance = new PerformanceRepository(database);
-        var viewModel = new DashboardViewModel(shell, new SummaryRepository(database), cf, sc, bing, sitemap, new InsightMetricsRepository(database),
+        var viewModel = new DashboardViewModel(shell, new SummaryRepository(database), cf, sitemap, new HealthRepository(database), new PortfolioRepository(database), new InsightMetricsRepository(database),
             new CloudflareSyncService(new CloudflareGraphqlClient(), cf, vault, connections),
             new SearchConsoleSyncService(new SearchConsoleClient(), new GoogleOAuthClient(), sc, sitemap, vault, connections),
             new BingWebmasterSyncService(new BingWebmasterClient(), bing, connections, vault),

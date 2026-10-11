@@ -109,9 +109,8 @@ public sealed class LegacyDataMigrationService
                     ImportSource = ImportSource.ConfigTag,
                 }, JsonOptions),
             }, transaction);
-            foreach (var site in source.Sites)
+            foreach (var site in source.Sites.Where(site => !string.IsNullOrWhiteSpace(site.Domain)))
             {
-                if (string.IsNullOrWhiteSpace(site.Domain)) continue;
                 string domain;
                 try { domain = SiteIdentity.NormalizeDomain(site.Domain); }
                 catch (ArgumentException) { continue; }

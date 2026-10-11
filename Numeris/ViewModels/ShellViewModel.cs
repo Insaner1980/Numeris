@@ -53,6 +53,29 @@ public partial class ShellViewModel : ObservableObject
         LastPage = IsKnownPage(settings.LastPage) ? settings.LastPage : "dashboard";
     }
 
+    private string? _pendingTabPage;
+    private string? _pendingTab;
+
+    /// <summary>Pyytää shelliä avaamaan sivun; sivu valitsee <paramref name="tab"/>-tabin latautuessaan.</summary>
+    public event EventHandler<string>? NavigationRequested;
+
+    public void NavigateTo(string page, string tab)
+    {
+        _pendingTabPage = page;
+        _pendingTab = tab;
+        NavigationRequested?.Invoke(this, page);
+    }
+
+    /// <summary>Palauttaa sivulle pyydetyn tabin kerran; muuten null, jolloin sivu avaa ensimmäisen tabinsa.</summary>
+    public string? TakePendingTab(string page)
+    {
+        if (_pendingTabPage != page) return null;
+        var tab = _pendingTab;
+        _pendingTabPage = null;
+        _pendingTab = null;
+        return tab;
+    }
+
     public async Task RefreshAvailableDomainsAsync()
         => UpdateAvailableDomains(await _connectionsRepo.ListConfiguredDomainsAsync());
 
