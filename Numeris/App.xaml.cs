@@ -70,6 +70,7 @@ public partial class App : Application
         var services = new ServiceCollection();
 
         services.AddSingleton<SqliteDatabase>();
+        services.AddSingleton<AndroidReportExporter>();
         services.AddSingleton<LegacyDataMigrationService>();
         services.AddSingleton<SettingsStore>();
 

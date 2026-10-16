@@ -271,7 +271,12 @@ public sealed partial class HealthViewModel : ObservableObject, IDisposable
         var downCount = statuses.Count(status => string.Equals(status.Status, "down", StringComparison.OrdinalIgnoreCase));
         var pendingCount = statuses.Count - upCount - downCount;
         if (statuses.Count == 1)
-            UptimeOverviewText = upCount == 1 ? "Site is up" : downCount == 1 ? "Site is down" : "Site status pending";
+            UptimeOverviewText = (upCount, downCount) switch
+            {
+                (1, _) => "Site is up",
+                (_, 1) => "Site is down",
+                _ => "Site status pending",
+            };
         else if (upCount == statuses.Count) UptimeOverviewText = $"All {statuses.Count} domains up";
         else if (pendingCount > 0) UptimeOverviewText = $"{upCount} of {statuses.Count} domains up, {downCount} down, {pendingCount} pending";
         else UptimeOverviewText = $"{downCount} of {statuses.Count} domains down";

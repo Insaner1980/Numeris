@@ -1,8 +1,13 @@
+using System;
+using System.Collections.Generic;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Numeris.Models;
 using Numeris.Services.Api;
+using Numeris.Services.Database;
+using Numeris.Services.Secrets;
+using Numeris.Services.Settings;
 using Numeris.ViewModels;
 
 namespace Numeris.Views;
@@ -16,6 +21,64 @@ public sealed partial class SourcesPage : Page
         ViewModel = App.Services.GetRequiredService<SourcesViewModel>();
         InitializeComponent();
         Loaded += async (_, _) => await ViewModel.LoadAsync();
+    }
+
+    private async void ExportAndroidButton_Click(object sender, RoutedEventArgs e)
+    {
+        ExportAndroidButton.IsEnabled = false;
+        var password = new PasswordBox { Header = "Passphrase (at least 12 characters)" };
+        var confirmation = new PasswordBox { Header = "Confirm passphrase" };
+        var includeConnections = new CheckBox { Content = "Include connections, API keys and report preferences" };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Encrypt Android export",
+            PrimaryButtonText = "Choose destination",
+            CloseButtonText = "Cancel",
+            IsPrimaryButtonEnabled = false,
+            Content = new StackPanel
+            {
+                Spacing = 16,
+                Children = { password, confirmation, includeConnections,
+                new TextBlock { Text = "Google sign-in must be completed again on Android.", TextWrapping = TextWrapping.Wrap } }
+            }
+        };
+        void Validate(object changed, RoutedEventArgs args)
+            => dialog.IsPrimaryButtonEnabled = password.Password.Length >= 12 && password.Password == confirmation.Password;
+        password.PasswordChanged += Validate;
+        confirmation.PasswordChanged += Validate;
+        char[]? passphrase = null;
+        try
+        {
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            passphrase = password.Password.ToCharArray();
+            password.Password = confirmation.Password = "";
+            var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
+            {
+                SuggestedFileName = "numeris-reports",
+                DefaultFileExtension = ".nmrx"
+            };
+            picker.FileTypeChoices.Add("Encrypted Numeris reports", new List<string> { ".nmrx" });
+            var result = await picker.PickSaveFileAsync();
+            if (result is null) return;
+            ExportAndroidStatus.Text = "Exporting cached reports…";
+            await App.Services.GetRequiredService<AndroidReportExporter>().ExportAsync(result.Path, passphrase,
+                credentials: includeConnections.IsChecked == true ? App.Services.GetRequiredService<CredentialVault>() : null,
+                settings: includeConnections.IsChecked == true ? App.Services.GetRequiredService<SettingsStore>().Load() : null);
+            ExportAndroidStatus.Text = "Export saved. Open this file in Android Sources, Import from Windows.";
+        }
+        catch (Exception ex)
+        {
+            ExportAndroidStatus.Text = $"Export failed: {ApiErrorMessage.Sanitize(ex)}";
+        }
+        finally
+        {
+            password.PasswordChanged -= Validate;
+            confirmation.PasswordChanged -= Validate;
+            password.Password = confirmation.Password = "";
+            if (passphrase is not null) Array.Clear(passphrase);
+            ExportAndroidButton.IsEnabled = true;
+        }
     }
 
     private async void TestCfButton_Click(object sender, RoutedEventArgs e)
