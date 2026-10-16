@@ -14,6 +14,12 @@ public sealed class BingRepository
 
     public BingRepository(SqliteDatabase db) => _db = db;
 
+    public Task<bool> HasCompleteTrafficPeriodsAsync(string siteUrl, string start, string end, string prevStart, int days)
+        => _db.ReadAsync(connection => SitePeriodCoverage.HasCompletePeriods(connection, "bing_rank_traffic", "site_url",
+            IsAll(siteUrl) ? "" : "AND site_url LIKE @normalizedSiteUrl || '%'",
+            new { normalizedSiteUrl = NormalizeSiteUrl(siteUrl), start, end, prevStart, days },
+            IsAll(siteUrl) ? connection.Query<string>("SELECT site_url FROM bing_sites WHERE enabled = 1") : null));
+
     public Task<List<string>> ListSitesAsync(bool enabledOnly = false)
         => _db.ReadAsync(connection =>
         {

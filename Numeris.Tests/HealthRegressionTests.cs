@@ -17,6 +17,27 @@ using Numeris.ViewModels;
 
 internal static class HealthRegressionTests
 {
+    public static void DistinguishesPendingUptimeFromDown()
+    {
+        using var database = CreateDatabase();
+        var pending = new HealthRepository(database).GetUptimeStatusAsync("test.example").GetAwaiter().GetResult();
+        var viewModel = (HealthViewModel)RuntimeHelpers.GetUninitializedObject(typeof(HealthViewModel));
+        var update = typeof(HealthViewModel).GetMethod("UpdateUptimeSummary", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        update.Invoke(viewModel, new object[] { pending });
+        Require(viewModel.UptimeOverviewText == "Site status pending", "An unprobed site must not be reported as down");
+        foreach (var status in new[] { "UP", "down" })
+        {
+            update.Invoke(viewModel, new object[] { new List<UptimeDomainStatus> { new() { Status = status } } });
+            Require(viewModel.UptimeOverviewText == (status == "UP" ? "Site is up" : "Site is down"),
+                "Explicit probe states must retain their case-insensitive meaning");
+        }
+        pending.Add(new UptimeDomainStatus { Status = "up" });
+        pending.Add(new UptimeDomainStatus { Status = "down" });
+        update.Invoke(viewModel, new object[] { pending });
+        Require(viewModel.UptimeOverviewText == "1 of 3 domains up, 1 down, 1 pending",
+            "A multi-site summary must count only explicit failures as down");
+    }
+
     public static void RetainsRapidUptimeSamples()
     {
         using var database = CreateDatabase();

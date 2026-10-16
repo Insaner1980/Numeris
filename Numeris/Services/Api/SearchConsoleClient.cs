@@ -79,6 +79,29 @@ public sealed class SearchConsoleClient
         SearchQueryKind kind,
         int rowLimit)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rowLimit, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowLimit, 25000);
+        var rows = new List<SearchConsoleApiRow>();
+        // A full click-sorted response can omit zero-click impressions from the requested window.
+        var startRow = 0;
+        while (true)
+        {
+            var page = await QueryPageAsync(accessToken, propertyUrl, startDate, endDate, kind, rowLimit, startRow).ConfigureAwait(false);
+            rows.AddRange(page);
+            if (page.Count < rowLimit) return rows;
+            startRow += rowLimit;
+        }
+    }
+
+    private async Task<List<SearchConsoleApiRow>> QueryPageAsync(
+        string accessToken,
+        string propertyUrl,
+        string startDate,
+        string endDate,
+        SearchQueryKind kind,
+        int rowLimit,
+        int startRow)
+    {
         if (string.IsNullOrWhiteSpace(accessToken))
         {
             throw new InvalidOperationException("Google OAuth refresh did not return an access token");
@@ -101,6 +124,8 @@ public sealed class SearchConsoleClient
             endDate,
             dimensions,
             rowLimit,
+            startRow,
+            type = "web",
         };
 
         using var req = new HttpRequestMessage(HttpMethod.Post, url)

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using Numeris.Helpers;
 using Numeris.Models;
 using Numeris.Services.Secrets;
@@ -32,33 +33,48 @@ public sealed class ConnectionsRepository
     }
 
     public Task<List<string>> ListConfiguredDomainsAsync()
-        => _db.ReadAsync(connection =>
+        => _db.ReadAsync(ListConfiguredDomains);
+
+    internal static List<string> ListConfiguredDomains(SqliteConnection connection)
+    {
+        var values = connection.Query<string>(
+            """
+            SELECT json_extract(config, '$.domain') AS domain
+            FROM connections WHERE json_valid(config)
+            UNION
+            SELECT value FROM connections,
+                json_each(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.sites')
+            WHERE connections.source = 'search_console' AND json_each.type = 'text'
+            UNION SELECT origin FROM performance_urls WHERE enabled = 1
+            UNION SELECT site_url FROM bing_sites WHERE enabled = 1
+            UNION SELECT domain FROM web_analytics_sites
+            ORDER BY domain
+            """);
+        return NormalizeDomains(values);
+    }
+
+    internal static List<string> ListSearchConsoleDomains(SqliteConnection connection)
+        => NormalizeDomains(connection.Query<string>(
+            """
+            SELECT value FROM connections,
+                json_each(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.sites')
+            WHERE connections.source = 'search_console' AND json_each.type = 'text'
+            """));
+
+    private static List<string> NormalizeDomains(IEnumerable<string> values)
+    {
+        var domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var value in values)
         {
-            var values = connection.Query<string>(
-                """
-                SELECT json_extract(config, '$.domain') AS domain
-                FROM connections WHERE json_valid(config)
-                UNION
-                SELECT value FROM connections,
-                    json_each(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.sites')
-                WHERE connections.source = 'search_console' AND json_each.type = 'text'
-                UNION SELECT origin FROM performance_urls WHERE enabled = 1
-                UNION SELECT site_url FROM bing_sites WHERE enabled = 1
-                UNION SELECT domain FROM web_analytics_sites
-                ORDER BY domain
-                """);
-            var domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var value in values)
-            {
-                if (string.IsNullOrWhiteSpace(value)) continue;
-                var site = value.StartsWith("sc-domain:", StringComparison.OrdinalIgnoreCase)
-                    ? value["sc-domain:".Length..]
-                    : value;
-                try { domains.Add(SiteIdentity.NormalizeDomain(site)); }
-                catch (ArgumentException) { /* Ignore malformed legacy site metadata when building selectable domains. */ }
-            }
-            return domains.OrderBy(domain => domain, StringComparer.Ordinal).ToList();
-        });
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            var site = value.StartsWith("sc-domain:", StringComparison.OrdinalIgnoreCase)
+                ? value["sc-domain:".Length..]
+                : value;
+            try { domains.Add(SiteIdentity.NormalizeDomain(site)); }
+            catch (ArgumentException) { /* Ignore malformed legacy site metadata when building selectable domains. */ }
+        }
+        return domains.OrderBy(domain => domain, StringComparer.Ordinal).ToList();
+    }
 
     public Task<List<CloudflareConnectionInfo>> ListCloudflareConnectionsAsync()
     {

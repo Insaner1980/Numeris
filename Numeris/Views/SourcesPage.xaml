@@ -501,6 +501,14 @@
                     </Expander>
                 </StackPanel>
             </Expander>
+            <Expander Header="Android data transfer" Style="{StaticResource ProviderExpanderStyle}">
+                <StackPanel Spacing="16">
+                    <TextBlock Text="Export cached reports to an encrypted file for Numeris Android. You can include connections, API keys and report preferences. Google sign-in is completed again on Android."
+                               TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
+                    <Button x:Name="ExportAndroidButton" Content="Export for Android" Click="ExportAndroidButton_Click" />
+                    <TextBlock x:Name="ExportAndroidStatus" TextWrapping="Wrap" Style="{StaticResource MetaTextStyle}" />
+                </StackPanel>
+            </Expander>
         </StackPanel>
     </ScrollViewer>
 </Page>

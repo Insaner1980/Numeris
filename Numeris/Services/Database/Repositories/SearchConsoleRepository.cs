@@ -13,6 +13,16 @@ public sealed class SearchConsoleRepository
 
     public SearchConsoleRepository(SqliteDatabase db) => _db = db;
 
+    public Task<bool> HasCompleteSearchPeriodsAsync(string siteUrl, string start, string end, string prevStart, int days)
+        => _db.ReadAsync(connection =>
+        {
+            var siteFilter = siteUrl == "all" ? "" : "AND site_url = @siteUrl";
+            return SitePeriodCoverage.HasCompletePeriods(connection, "search_console", "site_url",
+                $"AND (kind = 'daily' OR NOT EXISTS (SELECT 1 FROM search_console WHERE kind = 'daily' {siteFilter})) {siteFilter}",
+                new { siteUrl, start, end, prevStart, days },
+                siteUrl == "all" ? ConnectionsRepository.ListSearchConsoleDomains(connection) : null);
+        });
+
     public Task<List<SearchDay>> GetSearchDailyAsync(string siteUrl, string start, string end)
     {
         return _db.ReadAsync(connection =>

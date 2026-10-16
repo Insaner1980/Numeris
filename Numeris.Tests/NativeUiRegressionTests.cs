@@ -21,10 +21,14 @@ using Numeris.Models;
 using Numeris.Services.Database.Repositories;
 using Numeris.Services.Api;
 using Numeris.Converters;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 internal static partial class NativeUiRegressionTests
 {
-    public static void Run()
+    public static void Run(string? captureDirectory = null)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -36,7 +40,7 @@ internal static partial class NativeUiRegressionTests
                 {
                     SynchronizationContext.SetSynchronizationContext(
                         new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-                    _ = new TestApplication(error => failure = error);
+                    _ = new TestApplication(error => failure = error, captureDirectory);
                 });
             }
             catch (Exception ex) { failure = ex; }
@@ -51,7 +55,13 @@ internal static partial class NativeUiRegressionTests
     private sealed partial class TestApplication : Numeris.App
     {
         private readonly Action<Exception> _fail;
-        public TestApplication(Action<Exception> fail) => _fail = fail;
+        private readonly string? _captureDirectory;
+        public TestApplication(Action<Exception> fail, string? captureDirectory)
+        {
+            _fail = fail;
+            _captureDirectory = captureDirectory;
+            if (captureDirectory is not null) Directory.CreateDirectory(captureDirectory);
+        }
 
         protected override async void OnLaunched(LaunchActivatedEventArgs args)
         {
@@ -77,6 +87,7 @@ internal static partial class NativeUiRegressionTests
                         || type.Name.EndsWith("ViewModel", StringComparison.Ordinal)) services.AddTransient(type);
                 }
                 services.AddSingleton(database);
+                services.AddSingleton<AndroidReportExporter>();
                 services.AddSingleton(settings);
                 services.AddSingleton(CredentialVaultRegressionTests.CreateVault());
                 services.AddSingleton<ShellViewModel>();
@@ -84,10 +95,19 @@ internal static partial class NativeUiRegressionTests
                 using var provider = services.BuildServiceProvider();
                 typeof(Numeris.App).GetProperty(nameof(Services))!.SetValue(null, provider);
                 window = new Window();
+                window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1440, 900));
                 window.Activate();
-                await CheckPagesAsync(window, provider);
+                foreach (var report in new[] { "Cloudflare", "Bing", "Search" })
+                {
+                    ReportRefreshRegressionTests.HidesIncompleteSiteComparisons(report);
+                    Console.WriteLine($"PASS {report} period comparisons require every site's complete coverage");
+                }
+                await CheckPagesAsync(window, provider, _captureDirectory, "empty");
                 await SeedReportsAsync(database);
-                await CheckPagesAsync(window, provider);
+                if (_captureDirectory is not null)
+                    await provider.GetRequiredService<AndroidReportExporter>().ExportAsync(
+                        Path.Combine(_captureDirectory, "windows-visual.nmrx"), "synthetic fixture pässphrase".ToCharArray());
+                await CheckPagesAsync(window, provider, _captureDirectory, "cached");
                 CheckControls(window);
                 CheckConverters();
                 await CheckLegacyImportStartupAsync(this, provider, database, directory);
@@ -143,6 +163,25 @@ internal static partial class NativeUiRegressionTests
                 var warning = (InfoBar)root.FindName("LegacyImportInfoBar");
                 Require(importCalled && root.IsLoaded && warning.IsOpen == failImport,
                     "Startup must open the native main window and warn only when the optional legacy import fails");
+                if (!failImport)
+                {
+                    var shell = provider.GetRequiredService<ShellViewModel>();
+                    var frame = (Frame)root.FindName("ContentFrame");
+                    shell.NavigateTo("cloudflare", "traffic");
+                    await Task.Delay(100);
+                    Require(frame.Content is CloudflarePage trafficPage && trafficPage.ViewModel.ActiveTab == "traffic",
+                        "The first navigation request must open the requested report tab");
+                    shell.NavigateTo("cloudflare", "status");
+                    await Task.Delay(100);
+                    Require(frame.Content is CloudflarePage statusPage && statusPage.ViewModel.ActiveTab == "status"
+                        && shell.TakePendingTab("cloudflare") is null,
+                        "A request for the selected report page must open and consume its new tab");
+                    var selectedPage = frame.Content;
+                    shell.NavigateTo("unknown-page", "status");
+                    await Task.Delay(100);
+                    Require(ReferenceEquals(frame.Content, selectedPage) && shell.LastPage == "cloudflare",
+                        "An unknown navigation target must preserve the current page");
+                }
                 if (failImport)
                 {
                     Require(observedFailure is InvalidOperationException && ReferenceEquals(observedFailure.InnerException, privateFailure),
@@ -159,7 +198,7 @@ internal static partial class NativeUiRegressionTests
         }
     }
 
-    private static async Task CheckPagesAsync(Window window, ServiceProvider provider)
+    private static async Task CheckPagesAsync(Window window, ServiceProvider provider, string? captureDirectory, string state)
     {
         foreach (var type in ReportPages)
         {
@@ -171,6 +210,7 @@ internal static partial class NativeUiRegressionTests
             await (Task)model.GetType().GetMethod("LoadAsync")!.Invoke(model, null)!;
             var loading = model.GetType().GetProperty("IsLoading");
             Require(loading is null || !(bool)loading.GetValue(model)!, type.Name + " must finish loading");
+            await CaptureAsync(page, captureDirectory, state + "-" + type.Name);
 
             if (page is CloudflarePage)
             {
@@ -212,9 +252,11 @@ internal static partial class NativeUiRegressionTests
                 foreach (var tab in tabs.Items)
                 {
                     tabs.SelectedItem = tab;
+                    await Task.Delay(100);
                     var activeTab = model.GetType().GetProperty("ActiveTab");
                     if (activeTab is not null)
                         Require((string)activeTab.GetValue(model)! == (string)tab.Tag, type.Name + " must select the requested report tab");
+                    await CaptureAsync(page, captureDirectory, state + "-" + type.Name + "-" + tab.Tag);
                 }
             }
             if (page.FindName("PeriodSelector") is PeriodSelector period)
@@ -240,6 +282,12 @@ internal static partial class NativeUiRegressionTests
             }
             if (model is SourcesViewModel sources)
             {
+                foreach (var expander in Descendants(page).OfType<Expander>())
+                {
+                    expander.IsExpanded = true;
+                    await Task.Delay(100);
+                    await CaptureAsync(expander, captureDirectory, state + "-Sources-form-" + Array.IndexOf(Descendants(page).OfType<Expander>().ToArray(), expander));
+                }
                 await sources.Cloudflare.TestAsync();
                 await sources.WebAnalytics.TestAsync();
                 await sources.WebAnalytics.DiscoverSitesAsync();
@@ -255,6 +303,38 @@ internal static partial class NativeUiRegressionTests
             await Task.Delay(30);
             if (model is IDisposable disposable) disposable.Dispose();
         }
+    }
+
+    private static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var descendant in Descendants(child)) yield return descendant;
+        }
+    }
+
+    private static async Task CaptureAsync(UIElement element, string? directory, string name)
+    {
+        if (directory is null) return;
+        var bitmap = new RenderTargetBitmap();
+        await bitmap.RenderAsync(element);
+        Require(bitmap.PixelWidth > 0 && bitmap.PixelHeight > 0, name + " must have a native rendered size");
+        var buffer = await bitmap.GetPixelsAsync();
+        using var reader = DataReader.FromBuffer(buffer);
+        var pixels = new byte[buffer.Length];
+        reader.ReadBytes(pixels);
+        using var stream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+            (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, pixels);
+        await encoder.FlushAsync();
+        using var outputReader = new DataReader(stream.GetInputStreamAt(0));
+        await outputReader.LoadAsync((uint)stream.Size);
+        var png = new byte[stream.Size];
+        outputReader.ReadBytes(png);
+        await File.WriteAllBytesAsync(Path.Combine(directory, name + ".png"), png);
     }
 
     private static readonly Type[] ReportPages =

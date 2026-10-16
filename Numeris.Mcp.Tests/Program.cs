@@ -236,6 +236,8 @@ static void Throws<T>(Action action) where T : Exception
 }
 static void Execute(SqliteConnection connection, string sql)
 {
+    // Test callers supply SQL literals or SchemaSql from the repository's Migrations.cs, never request data.
+    // nosemgrep: csharp.lang.security.sqli.csharp-sqli.csharp-sqli
     using var command = connection.CreateCommand(); command.CommandText = sql; command.ExecuteNonQuery();
 }
 static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value, new JsonSerializerOptions(JsonSerializerDefaults.Web));

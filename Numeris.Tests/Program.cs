@@ -13,9 +13,40 @@ using Numeris.Services.Performance;
 using Numeris.ViewModels;
 using Numeris.ViewModels.Sources;
 
+if (args.SequenceEqual(new[] { "--search-coverage" }))
+{
+    RunSearchCoverageTests(focused: true);
+    return;
+}
+
+if (args.Length == 2 && args[0] == "--export-saved-android")
+{
+    try { SavedWindowsTransfer.Run(args[1]); }
+    catch { Console.Error.WriteLine("Saved Windows export failed."); Environment.ExitCode = 1; }
+    return;
+}
+
+if (args.Contains("--android-export", StringComparer.Ordinal))
+{
+    if (args.Length > 2 || args[0] != "--android-export")
+    {
+        Console.Error.WriteLine("Use --android-export with an optional synthetic fixture destination.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    Run("Android export encrypts isolated reports and preserves source and cancellation", () => AndroidExportRegressionTests.Run(args.Length == 2 ? args[1] : null));
+    return;
+}
+
 if (args.Contains("--ui-coverage", StringComparer.Ordinal))
 {
-    Run("WinUI reports load using isolated services", NativeUiRegressionTests.Run);
+    if (args.Length > 2 || args[0] != "--ui-coverage")
+    {
+        Console.Error.WriteLine("Use --ui-coverage with an optional synthetic capture directory.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    Run("WinUI reports load using isolated services", () => NativeUiRegressionTests.Run(args.Length == 2 ? args[1] : null));
     return;
 }
 
@@ -47,6 +78,8 @@ if (args.Contains("--credential-vault", StringComparer.Ordinal))
 }
 
 
+RunSearchCoverageTests();
+Run("Android export encrypts isolated reports and preserves source and cancellation", () => AndroidExportRegressionTests.Run(null));
 Run("Cloudflare saves replaces reloads and deletes credentials", SourcesPersistenceRegressionTests.CloudflareSavesReplacesAndDeletes);
 Run("Web Analytics saves replaces reloads and deletes mappings and credentials", SourcesPersistenceRegressionTests.WebAnalyticsSavesMappingsAndDeletes);
 Run("Search Console saves replaces reloads and deletes OAuth credentials", SourcesPersistenceRegressionTests.SearchConsoleSavesReplacesAndDeletes);
@@ -112,6 +145,7 @@ Run("Web Analytics discovery includes standalone hostname sites", CloudflareRefr
 Run("Health sitemap refresh rolls back the complete result on failure", HealthRegressionTests.RollsBackFailedSitemapRefresh);
 Run("Health retains rapid uptime samples", HealthRegressionTests.RetainsRapidUptimeSamples);
 Run("Health response averages exclude missing timings", HealthRegressionTests.ExcludesMissingResponseTimesFromAverages);
+Run("Health distinguishes pending uptime from down", HealthRegressionTests.DistinguishesPendingUptimeFromDown);
 Run("Sitemap rejects unsupported document shapes", HealthRegressionTests.RejectsUnsupportedSitemapShapes);
 Run("Sitemap parses only membership locations", HealthRegressionTests.ParsesOnlySitemapMembershipLocations);
 Run("Health discards old-domain sitemap action results", HealthRegressionTests.DiscardsSitemapActionResultsAfterDomainSwitch);
@@ -139,6 +173,7 @@ Run("Search Console aggregates weight position and CTR by traffic", DailyBreakdo
 Run("Search Console reads zero and nonzero metrics together", DailyBreakdownRegressionTests.ReadsZeroAndNonzeroSearchMetricsTogether);
 Run("Bing reads zero and nonzero CTR together", DailyBreakdownRegressionTests.ReadsZeroAndNonzeroBingCtrTogether);
 Run("Page paths match across URL and path sources", PortfolioRegressionTests.NormalizesPagePathsAcrossSources);
+Run("Non-ASCII page paths merge across all traffic sources", PortfolioRegressionTests.MergesEncodedPagePaths);
 Run("Top pages combine Web Analytics, Google and Bing", PortfolioRegressionTests.MergesTopPagesFromEverySource);
 Run("Page panel reads one page across both periods", PortfolioRegressionTests.ReadsOnePageAcrossPeriods);
 Run("Page panel shows the latest stored Google queries", PortfolioRegressionTests.ReadsLatestStoredPageQueries);
@@ -2133,12 +2168,13 @@ Run("Sources page presents integrations as shared settings cards", () =>
     NotContains(sourcesPage, "Without configuration, mock data is used");
 });
 
-Run("Sources page groups settings by provider", () =>
+Run("Sources page groups provider settings and Android transfer", () =>
 {
     var root = FindRepositoryRoot();
     var sourcesPage = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "SourcesPage.xaml"));
 
-    Equal("3", CountOccurrences(sourcesPage, "Style=\"{StaticResource ProviderExpanderStyle}\"").ToString());
+    Equal("4", CountOccurrences(sourcesPage, "Style=\"{StaticResource ProviderExpanderStyle}\"").ToString());
+    Contains(sourcesPage, "Header=\"Android data transfer\"");
     Contains(sourcesPage, "Text=\"Cloudflare\"");
     Contains(sourcesPage, "Text=\"Google\"");
     Contains(sourcesPage, "Text=\"Bing\"");
@@ -2458,7 +2494,7 @@ Run("Sources page exposes status bars and guarded actions", () =>
 Run("Bing core sync persists dated reports and raw history", ProviderCoverageRegressionTests.BingPersistsCoreReportsAndHistory);
 Run("Bing rejected and malformed responses retain safe diagnostics", ProviderCoverageRegressionTests.BingErrorsPreserveStateAndDiagnostics);
 Run("Sitemap discovery and uptime map successful and failed HTTP responses", ProviderCoverageRegressionTests.SitemapDiscoveryAndUptimeMapResponses);
-Run("WinUI startup reports and controls work with empty and populated isolated storage", NativeUiRegressionTests.Run);
+Run("WinUI startup reports and controls work with empty and populated isolated storage", () => NativeUiRegressionTests.Run());
 
 static void RunCredentialVaultTests()
 {
@@ -2468,6 +2504,20 @@ static void RunCredentialVaultTests()
     Run("Cloudflare registry propagates credential-store failures", CredentialVaultRegressionTests.CloudflareRegistryPropagatesVaultFailures);
     Run("Source loads preserve saved state and independent providers on credential failure", CredentialVaultRegressionTests.SourceLoadsPreserveStateAndOtherProviders);
     Run("Credential read failures prevent metadata saves", CredentialVaultRegressionTests.FailedReadsPreventMetadataSaves);
+}
+
+static void RunSearchCoverageTests(bool focused = false)
+{
+    Run("Search coverage requires only configured Search Console sites", OverviewRegressionTests.RestrictsSearchCoverageToSearchConsoleSites);
+    Run("Search pagination preserves zero-click export days and repeatable repairs", () => SearchConsoleReviewRegressionTests.PreservesExportCoverage(FindRepositoryRoot()));
+    Run("Search pagination handles exact page boundaries for every dimension", SearchConsoleReviewRegressionTests.PaginatesEveryDimension);
+    Run("Search failed pagination preserves the stored dimension", SearchConsoleReviewRegressionTests.FailedPaginationPreservesStoredRows);
+    if (!focused) return;
+    Run("Search HTTP dimensions and empty replacements remain correct", SearchConsoleReviewRegressionTests.SyncMapsDimensionsAndReplacesSuccessfulEmptyWindows);
+    Run("Search metrics use impression weighting", DailyBreakdownRegressionTests.WeightsSearchMetricsByTraffic);
+    Run("Search zero-impression metrics remain safe", DailyBreakdownRegressionTests.ReadsZeroAndNonzeroSearchMetricsTogether);
+    Run("Search device replacement remains atomic", DatabaseReviewRegressionTests.SearchReplacementRollsBackBothDeviceTables);
+    Run("Search page-query replacement remains atomic", DatabaseReviewRegressionTests.SearchPageQueriesRollBackReplacement);
 }
 
 static void Run(string name, Action test)

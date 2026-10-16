@@ -67,9 +67,11 @@ public sealed class SummaryRepository
                 ToParameters(("$a", prevStartStr), ("$b", startStr), ("@domain", summaryDomain)));
             var coverageParameters = ToParameters(("@start", startStr), ("@end", endStr), ("@prevStart", prevStartStr),
                 ("@domain", summaryDomain), ("@days", days));
-            var visitorsComplete = HasCompleteSitePeriods(connection, "cloudflare_traffic", "domain", cloudflareWhere, coverageParameters);
-            var clicksComplete = HasCompleteSitePeriods(connection, "search_console", "site_url",
-                $"AND (kind = 'daily' OR NOT EXISTS (SELECT 1 FROM search_console WHERE kind = 'daily' {searchConsoleWhere})) {searchConsoleWhere}", coverageParameters);
+            var visitorsComplete = SitePeriodCoverage.HasCompletePeriods(connection, "cloudflare_traffic", "domain", cloudflareWhere, coverageParameters,
+                IsAll(domainOrAll) ? connection.Query<string>(CloudflareRepository.ConfiguredDomainsSql) : null);
+            var clicksComplete = SitePeriodCoverage.HasCompletePeriods(connection, "search_console", "site_url",
+                $"AND (kind = 'daily' OR NOT EXISTS (SELECT 1 FROM search_console WHERE kind = 'daily' {searchConsoleWhere})) {searchConsoleWhere}", coverageParameters,
+                IsAll(domainOrAll) ? ConnectionsRepository.ListSearchConsoleDomains(connection) : null);
 
             var installsTotal = ScalarLong(connection,
                 "SELECT COALESCE(SUM(installs), 0) FROM play_installs WHERE date >= $a AND date <= $b",
@@ -158,7 +160,8 @@ public sealed class SummaryRepository
                 Days = current.Days,
                 LatestDate = current.LatestDate ?? "",
                 ClicksChangePct = PeriodComparison.CompleteChange(previous.Clicks, current.Clicks, previous.Days, current.Days, days,
-                    HasCompleteSitePeriods(connection, "bing_rank_traffic", "site_url", filter.WhereClause, filter.Parameters)),
+                    SitePeriodCoverage.HasCompletePeriods(connection, "bing_rank_traffic", "site_url", filter.WhereClause, filter.Parameters,
+                        IsAll(domainOrAll) ? connection.Query<string>("SELECT site_url FROM bing_sites WHERE enabled = 1") : null)),
             };
         });
     }
@@ -256,21 +259,6 @@ public sealed class SummaryRepository
         }
         return dynamicParameters;
     }
-
-    private static bool HasCompleteSitePeriods(SqliteConnection connection, string table, string identity,
-        string filter, DynamicParameters parameters)
-        => connection.ExecuteScalar<bool>(
-            $"""
-            SELECT COUNT(*) > 0 AND MIN(CurrentDays) = @days AND MIN(PreviousDays) = @days
-            FROM (
-                SELECT COUNT(DISTINCT CASE WHEN date >= @start THEN date END) AS CurrentDays,
-                       COUNT(DISTINCT CASE WHEN date < @start THEN date END) AS PreviousDays
-                FROM {table}
-                WHERE date >= @prevStart AND date <= @end
-                  {filter}
-                GROUP BY {identity}
-            )
-            """, parameters);
 
     private static (string Start, string End, string PreviousStart) DateWindow(int days)
     {
