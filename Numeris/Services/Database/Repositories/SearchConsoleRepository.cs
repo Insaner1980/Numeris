@@ -20,7 +20,7 @@ public sealed class SearchConsoleRepository
             return SitePeriodCoverage.HasCompletePeriods(connection, "search_console", "site_url",
                 $"AND (kind = 'daily' OR NOT EXISTS (SELECT 1 FROM search_console WHERE kind = 'daily' {siteFilter})) {siteFilter}",
                 new { siteUrl, start, end, prevStart, days },
-                siteUrl == "all" ? ConnectionsRepository.ListConfiguredDomains(connection) : null);
+                siteUrl == "all" ? ConnectionsRepository.ListSearchConsoleDomains(connection) : null);
         });
 
     public Task<List<SearchDay>> GetSearchDailyAsync(string siteUrl, string start, string end)

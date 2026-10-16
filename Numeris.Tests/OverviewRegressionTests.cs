@@ -18,6 +18,47 @@ using Numeris.ViewModels;
 
 internal static class OverviewRegressionTests
 {
+    public static void RestrictsSearchCoverageToSearchConsoleSites()
+    {
+        using var database = CreateDatabase();
+        database.WriteAsync(connection =>
+        {
+            connection.Execute("""
+                INSERT INTO connections(id,source,status,config) VALUES
+                    ('other-cf','cloudflare','configured','{"domain":"other.example","zoneId":"fixture"}');
+                UPDATE connections SET config = '{"sites":["sc-domain:first.example","https://first.example/"]}' WHERE id = 'sc';
+                """);
+            for (var offset = 0; offset < 14; offset++)
+            {
+                var date = DateTime.Today.AddDays(-offset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                connection.Execute("""
+                    INSERT INTO search_console(site_url,date,kind,clicks,query,fetched_at)
+                    VALUES('first.example',@date,'daily',@clicks,'','fixture');
+                    """, new { date, clicks = offset < 7 ? 20 : 10 });
+            }
+        }).GetAwaiter().GetResult();
+        var repository = new SearchConsoleRepository(database);
+        var summary = new SummaryRepository(database);
+        var start = DateTime.Today.AddDays(-6).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var end = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var prevStart = DateTime.Today.AddDays(-13).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Require(repository.HasCompleteSearchPeriodsAsync("all", start, end, prevStart, 7).Result
+            && summary.GetSummaryAsync("all", 7).Result.ClicksChangePct == 100,
+            "Other providers' configured sites must not hide complete Search Console comparisons");
+        var connections = new ConnectionsRepository(database, CredentialVaultRegressionTests.CreateVault());
+        Require(connections.ListConfiguredDomainsAsync().Result.Contains("other.example"),
+            "Cross-provider domains must remain available as synchronization candidates");
+        database.WriteAsync(connection => connection.Execute("""
+            UPDATE connections SET config = '{"sites":["sc-domain:first.example","https://missing.example/"]}' WHERE id = 'sc';
+            """)).GetAwaiter().GetResult();
+        Require(!repository.HasCompleteSearchPeriodsAsync("all", start, end, prevStart, 7).Result
+            && summary.GetSummaryAsync("all", 7).Result.ClicksChangePct is null,
+            "A configured Search Console site with no rows must still block all-sites comparisons");
+        Require(repository.HasCompleteSearchPeriodsAsync("first.example", start, end, prevStart, 7).Result
+            && summary.GetSummaryAsync("first.example", 7).Result.ClicksChangePct == 100,
+            "Single-site coverage must remain independent of other configured properties");
+    }
+
     public static void HidesComparisonsForComplementaryDomainCoverage()
     {
         using var database = CreateDatabase();

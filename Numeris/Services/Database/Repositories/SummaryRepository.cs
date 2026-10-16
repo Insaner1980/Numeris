@@ -71,7 +71,7 @@ public sealed class SummaryRepository
                 IsAll(domainOrAll) ? connection.Query<string>(CloudflareRepository.ConfiguredDomainsSql) : null);
             var clicksComplete = SitePeriodCoverage.HasCompletePeriods(connection, "search_console", "site_url",
                 $"AND (kind = 'daily' OR NOT EXISTS (SELECT 1 FROM search_console WHERE kind = 'daily' {searchConsoleWhere})) {searchConsoleWhere}", coverageParameters,
-                IsAll(domainOrAll) ? ConnectionsRepository.ListConfiguredDomains(connection) : null);
+                IsAll(domainOrAll) ? ConnectionsRepository.ListSearchConsoleDomains(connection) : null);
 
             var installsTotal = ScalarLong(connection,
                 "SELECT COALESCE(SUM(installs), 0) FROM play_installs WHERE date >= $a AND date <= $b",

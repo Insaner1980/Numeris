@@ -2508,6 +2508,7 @@ static void RunCredentialVaultTests()
 
 static void RunSearchCoverageTests(bool focused = false)
 {
+    Run("Search coverage requires only configured Search Console sites", OverviewRegressionTests.RestrictsSearchCoverageToSearchConsoleSites);
     Run("Search pagination preserves zero-click export days and repeatable repairs", () => SearchConsoleReviewRegressionTests.PreservesExportCoverage(FindRepositoryRoot()));
     Run("Search pagination handles exact page boundaries for every dimension", SearchConsoleReviewRegressionTests.PaginatesEveryDimension);
     Run("Search failed pagination preserves the stored dimension", SearchConsoleReviewRegressionTests.FailedPaginationPreservesStoredRows);

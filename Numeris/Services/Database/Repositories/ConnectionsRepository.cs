@@ -50,6 +50,19 @@ public sealed class ConnectionsRepository
             UNION SELECT domain FROM web_analytics_sites
             ORDER BY domain
             """);
+        return NormalizeDomains(values);
+    }
+
+    internal static List<string> ListSearchConsoleDomains(SqliteConnection connection)
+        => NormalizeDomains(connection.Query<string>(
+            """
+            SELECT value FROM connections,
+                json_each(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.sites')
+            WHERE connections.source = 'search_console' AND json_each.type = 'text'
+            """));
+
+    private static List<string> NormalizeDomains(IEnumerable<string> values)
+    {
         var domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var value in values)
         {
