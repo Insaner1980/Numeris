@@ -14,7 +14,13 @@ public sealed class CloudflareRepository
 
     public Task<bool> HasCompleteTrafficPeriodsAsync(string domain, string start, string end, string prevStart, int days)
         => _db.ReadAsync(connection => SitePeriodCoverage.HasCompletePeriods(connection, "cloudflare_traffic", "domain",
-            domain == "all" ? "" : "AND domain = @domain", new { domain, start, end, prevStart, days }));
+            domain == "all" ? "" : "AND domain = @domain", new { domain, start, end, prevStart, days },
+            domain == "all" ? connection.Query<string>(ConfiguredDomainsSql) : null));
+
+    internal const string ConfiguredDomainsSql = """
+        SELECT json_extract(config, '$.domain') FROM connections
+        WHERE source = 'cloudflare' AND json_valid(config) AND json_extract(config, '$.domain') IS NOT NULL
+        """;
 
     public Task<List<TrafficDay>> GetTrafficDailyAsync(string domain, string start, string end)
     {

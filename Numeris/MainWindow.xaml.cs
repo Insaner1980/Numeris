@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
     // Esim. Overview'n huomiolista pyytää siirtymää; valinta navigoi samaa polkua kuin vasen valikko.
     private void OnNavigationRequested(object? sender, string page)
     {
+        if (!Routes.ContainsKey(page)) return;
         if (FindNavigationItem(page) is not { } item) return;
         if (ReferenceEquals(NavView.SelectedItem, item)) NavigateToItem(item);
         else NavView.SelectedItem = item;

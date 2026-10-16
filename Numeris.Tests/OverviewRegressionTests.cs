@@ -23,6 +23,8 @@ internal static class OverviewRegressionTests
         using var database = CreateDatabase();
         database.WriteAsync(connection =>
         {
+            // This fixture compares only the two synthetic sites below.
+            connection.Execute("DELETE FROM performance_urls; DELETE FROM bing_sites;");
             for (var offset = 0; offset < 14; offset++)
             {
                 var date = DateTime.Today.AddDays(-offset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

@@ -176,6 +176,11 @@ internal static partial class NativeUiRegressionTests
                     Require(frame.Content is CloudflarePage statusPage && statusPage.ViewModel.ActiveTab == "status"
                         && shell.TakePendingTab("cloudflare") is null,
                         "A request for the selected report page must open and consume its new tab");
+                    var selectedPage = frame.Content;
+                    shell.NavigateTo("unknown-page", "status");
+                    await Task.Delay(100);
+                    Require(ReferenceEquals(frame.Content, selectedPage) && shell.LastPage == "cloudflare",
+                        "An unknown navigation target must preserve the current page");
                 }
                 if (failImport)
                 {

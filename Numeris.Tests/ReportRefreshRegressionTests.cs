@@ -24,6 +24,8 @@ internal static class ReportRefreshRegressionTests
     {
         using var database = (SqliteDatabase)typeof(DatabaseReviewRegressionTests)
             .GetMethod("CreateDatabase", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null)!;
+        database.WriteAsync(connection => connection.Execute("DELETE FROM performance_urls; DELETE FROM bing_sites; DELETE FROM connections;"))
+            .GetAwaiter().GetResult();
         void Seed(string domain, int offset)
         {
             var date = DateTime.Today.AddDays(-offset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -61,6 +63,12 @@ internal static class ReportRefreshRegressionTests
                 Require((double)viewModel.GetType().GetProperty(properties[0])!.GetValue(viewModel)! == 100,
                     "Complete site periods must retain the measured growth percentage");
             }
+            var summary = new SummaryRepository(database);
+            var summaryChange = report == "Bing"
+                ? summary.GetBingOverviewAsync(domain, 7).Result.ClicksChangePct
+                : report == "Cloudflare" ? summary.GetSummaryAsync(domain, 7).Result.VisitorsChangePct
+                : summary.GetSummaryAsync(domain, 7).Result.ClicksChangePct;
+            Require((summaryChange is not null) == complete, "Overview must use the same site coverage as reports");
         }
         Check("all", complete: false);
         Check("first.example", complete: true);
@@ -68,6 +76,24 @@ internal static class ReportRefreshRegressionTests
         for (var offset = 1; offset < 7; offset++) Seed("second.example", offset);
         Check("all", complete: false);
         Seed("second.example", 0);
+        Check("all", complete: true);
+        database.WriteAsync(connection => connection.Execute("""
+            INSERT INTO connections(id,source,status,config) VALUES
+                ('missing-cf','cloudflare','configured','{"domain":"missing.example","zoneId":"fixture"}'),
+                ('sc','search_console','configured','{"sites":["sc-domain:missing.example"]}');
+            INSERT INTO bing_sites(site_url,enabled,discovered_at) VALUES('https://missing.example/',1,'fixture');
+            """)).GetAwaiter().GetResult();
+        Check("all", complete: false);
+        Check("first.example", complete: true);
+        Check("missing.example", complete: false);
+        database.WriteAsync(connection => connection.Execute("""
+            DELETE FROM connections;
+            UPDATE bing_sites SET enabled = 0;
+            INSERT INTO connections(id,source,status,config) VALUES
+                ('complete-cf','cloudflare','configured','{"domain":"first.example","zoneId":"fixture"}'),
+                ('sc','search_console','configured','{"sites":["sc-domain:first.example"]}');
+            INSERT INTO bing_sites(site_url,enabled,discovered_at) VALUES('https://first.example/',1,'fixture');
+            """)).GetAwaiter().GetResult();
         Check("all", complete: true);
         var start = DateTime.Today.AddDays(-6).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         database.WriteAsync(connection => connection.Execute("""
