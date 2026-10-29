@@ -632,28 +632,50 @@ internal static class Migrations
     private static void RunV8Migration(SqliteConnection connection)
     {
         using var transaction = connection.BeginTransaction();
-        foreach (var (table, keys) in new[]
+        foreach (var (selectSql, updateSql) in new[]
         {
-            ("bing_rank_traffic", "saved.site_url = old.site_url"),
-            ("bing_query_stats", "saved.site_url = old.site_url AND saved.query = old.query"),
-            ("bing_page_stats", "saved.site_url = old.site_url AND saved.page_url = old.page_url"),
+            (
+                "SELECT rowid, date FROM bing_rank_traffic WHERE date LIKE '/Date(%' ORDER BY fetched_at",
+                """
+                DELETE FROM bing_rank_traffic AS old
+                WHERE old.rowid = @id AND EXISTS (
+                    SELECT 1 FROM bing_rank_traffic AS saved
+                    WHERE saved.date = @date AND saved.site_url = old.site_url AND saved.fetched_at >= old.fetched_at
+                );
+                UPDATE OR REPLACE bing_rank_traffic SET date = @date WHERE rowid = @id;
+                """
+            ),
+            (
+                "SELECT rowid, date FROM bing_query_stats WHERE date LIKE '/Date(%' ORDER BY fetched_at",
+                """
+                DELETE FROM bing_query_stats AS old
+                WHERE old.rowid = @id AND EXISTS (
+                    SELECT 1 FROM bing_query_stats AS saved
+                    WHERE saved.date = @date AND saved.site_url = old.site_url AND saved.query = old.query AND saved.fetched_at >= old.fetched_at
+                );
+                UPDATE OR REPLACE bing_query_stats SET date = @date WHERE rowid = @id;
+                """
+            ),
+            (
+                "SELECT rowid, date FROM bing_page_stats WHERE date LIKE '/Date(%' ORDER BY fetched_at",
+                """
+                DELETE FROM bing_page_stats AS old
+                WHERE old.rowid = @id AND EXISTS (
+                    SELECT 1 FROM bing_page_stats AS saved
+                    WHERE saved.date = @date AND saved.site_url = old.site_url AND saved.page_url = old.page_url AND saved.fetched_at >= old.fetched_at
+                );
+                UPDATE OR REPLACE bing_page_stats SET date = @date WHERE rowid = @id;
+                """
+            )
         })
         {
-            var rows = connection.Query<(long Id, string Date)>(
-                $"SELECT rowid, date FROM {table} WHERE date LIKE '/Date(%' ORDER BY fetched_at", transaction: transaction).AsList();
+            var rows = connection.Query<(long Id, string Date)>(selectSql, transaction: transaction).AsList();
             foreach (var row in rows)
             {
                 string date;
                 try { date = BingWebmasterClient.NormalizeDate(row.Date); }
                 catch (FormatException) { continue; }
-                connection.Execute($"""
-                    DELETE FROM {table} AS old
-                    WHERE old.rowid = @id AND EXISTS (
-                        SELECT 1 FROM {table} AS saved
-                        WHERE saved.date = @date AND {keys} AND saved.fetched_at >= old.fetched_at
-                    );
-                    UPDATE OR REPLACE {table} SET date = @date WHERE rowid = @id;
-                    """, new { id = row.Id, date }, transaction);
+                connection.Execute(updateSql, new { id = row.Id, date }, transaction);
             }
         }
         SetSchemaVersion(connection, 8, transaction);

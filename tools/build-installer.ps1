@@ -33,6 +33,8 @@ if ($LASTEXITCODE -ne 0) {
     throw "Publishing Numeris failed (exit $LASTEXITCODE)."
 }
 
+& (Join-Path $PSScriptRoot 'test-publish.ps1') -PublishDir $publishDir
+
 & $IsccPath "/DAppVersion=$Version" "/DPublishDir=$publishDir" "/DInstallerOutputDir=$outputDir" `
     (Join-Path $repoRoot 'installer\Numeris.iss')
 if ($LASTEXITCODE -ne 0) {

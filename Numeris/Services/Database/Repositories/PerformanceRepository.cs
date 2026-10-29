@@ -30,8 +30,8 @@ public sealed class PerformanceRepository
     public Task<List<CruxMetricSummary>> GetLatestCruxCoreVitalsAsync(string domainOrAll)
         => _db.ReadAsync(connection =>
         {
-            var filter = CruxFilter(domainOrAll);
-            var sql = $"""
+            var parameters = CruxParameters(domainOrAll);
+            var sql = """
                 WITH ranked AS (
                     SELECT target_type AS TargetType,
                            target AS Target,
@@ -48,7 +48,7 @@ public sealed class PerformanceRepository
                            ) AS rn
                     FROM crux_metric_points
                     WHERE metric IN ('largest_contentful_paint', 'interaction_to_next_paint', 'cumulative_layout_shift')
-                      {filter.WhereClause}
+                      AND (@all = 1 OR target = @origin OR target LIKE @urlPrefix)
                 )
                 SELECT TargetType, Target, FormFactor, Metric, LatestCollectionEnd, P75,
                        GoodDensity, NeedsImprovementDensity, PoorDensity
@@ -56,7 +56,7 @@ public sealed class PerformanceRepository
                 WHERE rn = 1
                 ORDER BY Target, FormFactor, Metric
                 """;
-            var rows = connection.Query<CruxMetricSummary>(sql, filter.Parameters).AsList();
+            var rows = connection.Query<CruxMetricSummary>(sql, parameters).AsList();
             foreach (var row in rows)
             {
                 row.Status = CruxStatus(row.Metric, row.P75);
@@ -67,8 +67,8 @@ public sealed class PerformanceRepository
     public Task<List<CruxTrendPoint>> GetCruxTrendAsync(string domainOrAll, string metric, string formFactor, string start, string end)
         => _db.ReadAsync(connection =>
         {
-            var filter = CruxFilter(domainOrAll);
-            var sql = $"""
+            var parameters = CruxParameters(domainOrAll);
+            var sql = """
                   SELECT collection_end AS CollectionEnd,
                          metric AS Metric,
                          form_factor AS FormFactor,
@@ -78,22 +78,22 @@ public sealed class PerformanceRepository
                     AND form_factor = @formFactor
                     AND collection_end >= @start
                     AND collection_end <= @end
-                    {filter.WhereClause}
+                    AND (@all = 1 OR target = @origin OR target LIKE @urlPrefix)
                   GROUP BY collection_end, metric, form_factor
                   ORDER BY collection_end
                   """;
-            filter.Parameters.Add("metric", metric);
-            filter.Parameters.Add("formFactor", formFactor);
-            filter.Parameters.Add("start", start);
-            filter.Parameters.Add("end", end);
-            return connection.Query<CruxTrendPoint>(sql, filter.Parameters).AsList();
+            parameters.Add("metric", metric);
+            parameters.Add("formFactor", formFactor);
+            parameters.Add("start", start);
+            parameters.Add("end", end);
+            return connection.Query<CruxTrendPoint>(sql, parameters).AsList();
         });
 
     public Task<List<PageSpeedLatestRun>> GetLatestPageSpeedRunsAsync(string domainOrAll)
         => _db.ReadAsync(connection =>
         {
-            var filter = PageSpeedFilter(domainOrAll);
-            var sql = $"""
+            var parameters = PageSpeedParameters(domainOrAll);
+            var sql = """
                 WITH ranked AS (
                     SELECT url AS Url,
                            strategy AS Strategy,
@@ -110,7 +110,7 @@ public sealed class PerformanceRepository
                            ) AS rn
                     FROM pagespeed_runs
                     WHERE 1 = 1
-                      {filter.WhereClause}
+                      AND (@all = 1 OR url = @homePageUrl OR url LIKE @urlPrefix)
                 )
                 SELECT Url, Strategy, AnalysisUtc, FinalUrl, PerformanceScore,
                        AccessibilityScore, BestPracticesScore, SeoScore, RuntimeError
@@ -118,40 +118,39 @@ public sealed class PerformanceRepository
                 WHERE rn = 1
                 ORDER BY Url, Strategy
                 """;
-            return connection.Query<PageSpeedLatestRun>(sql, filter.Parameters).AsList();
+            return connection.Query<PageSpeedLatestRun>(sql, parameters).AsList();
         });
 
     public Task<List<PageSpeedScorePoint>> GetPageSpeedScoreTrendAsync(string domainOrAll, string start, string end)
         => _db.ReadAsync(connection =>
         {
-            var filter = PageSpeedFilter(domainOrAll);
-            var aggregate = IsAll(domainOrAll) ? "MIN(performance_score)" : "AVG(performance_score)";
-            var sql = $"""
+            var parameters = PageSpeedParameters(domainOrAll);
+            var sql = """
                 SELECT analysis_utc AS AnalysisUtc,
                        strategy AS Strategy,
-                       {aggregate} AS PerformanceScore
+                       CASE WHEN @all = 1 THEN MIN(performance_score) ELSE AVG(performance_score) END AS PerformanceScore
                 FROM pagespeed_runs
                 WHERE analysis_utc >= @start
                   AND analysis_utc <= @end
-                  {filter.WhereClause}
+                  AND (@all = 1 OR url = @homePageUrl OR url LIKE @urlPrefix)
                 GROUP BY analysis_utc, strategy
                 ORDER BY analysis_utc, strategy
                 """;
-            filter.Parameters.Add("start", start);
-            filter.Parameters.Add("end", end);
-            return connection.Query<PageSpeedScorePoint>(sql, filter.Parameters).AsList();
+            parameters.Add("start", start);
+            parameters.Add("end", end);
+            return connection.Query<PageSpeedScorePoint>(sql, parameters).AsList();
         });
 
     public Task<List<PageSpeedAuditIssue>> GetPageSpeedAuditIssuesAsync(string domainOrAll, int limit)
         => _db.ReadAsync(connection =>
         {
-            var filter = PageSpeedFilter(domainOrAll);
-            var sql = $"""
+            var parameters = PageSpeedParameters(domainOrAll);
+            var sql = """
                 WITH latest AS (
                     SELECT url, strategy, MAX(analysis_utc) AS analysis_utc
                     FROM pagespeed_runs
                     WHERE 1 = 1
-                      {filter.WhereClause}
+                      AND (@all = 1 OR url = @homePageUrl OR url LIKE @urlPrefix)
                     GROUP BY url, strategy
                 )
                 SELECT a.url AS Url,
@@ -172,8 +171,8 @@ public sealed class PerformanceRepository
                 ORDER BY a.score ASC, a.numeric_value DESC
                 LIMIT @limit
                 """;
-            filter.Parameters.Add("limit", limit);
-            return connection.Query<PageSpeedAuditIssue>(sql, filter.Parameters).AsList();
+            parameters.Add("limit", limit);
+            return connection.Query<PageSpeedAuditIssue>(sql, parameters).AsList();
         });
 
     public Task AddUrlAsync(string url, string source = "manual")
@@ -317,32 +316,32 @@ public sealed class PerformanceRepository
                 transaction);
         });
 
-    private static (string WhereClause, DynamicParameters Parameters) CruxFilter(string domainOrAll)
+    private static DynamicParameters CruxParameters(string domainOrAll)
     {
-        var parameters = new DynamicParameters();
+        var parameters = new DynamicParameters(new { all = IsAll(domainOrAll), origin = (string?)null, homePageUrl = (string?)null, urlPrefix = (string?)null });
         if (IsAll(domainOrAll))
         {
-            return ("", parameters);
+            return parameters;
         }
 
         var identity = SiteIdentity.FromDomainOrUrl(domainOrAll);
         parameters.Add("origin", identity.OriginUrl);
         parameters.Add("urlPrefix", identity.OriginUrl + "/%");
-        return ("AND (target = @origin OR target LIKE @urlPrefix)", parameters);
+        return parameters;
     }
 
-    private static (string WhereClause, DynamicParameters Parameters) PageSpeedFilter(string domainOrAll)
+    private static DynamicParameters PageSpeedParameters(string domainOrAll)
     {
-        var parameters = new DynamicParameters();
+        var parameters = new DynamicParameters(new { all = IsAll(domainOrAll), origin = (string?)null, homePageUrl = (string?)null, urlPrefix = (string?)null });
         if (IsAll(domainOrAll))
         {
-            return ("", parameters);
+            return parameters;
         }
 
         var identity = SiteIdentity.FromDomainOrUrl(domainOrAll);
         parameters.Add("homePageUrl", identity.HomePageUrl);
         parameters.Add("urlPrefix", identity.OriginUrl + "/%");
-        return ("AND (url = @homePageUrl OR url LIKE @urlPrefix)", parameters);
+        return parameters;
     }
 
     private static bool IsAll(string domainOrAll)

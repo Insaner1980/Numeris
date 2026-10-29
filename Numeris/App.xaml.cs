@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Numeris.Services.Api;
+using Numeris.Services.Ai;
 using Numeris.Services.Auth;
 using Numeris.Services.Database;
 using Numeris.Services.Database.Repositories;
@@ -85,6 +86,13 @@ public partial class App : Application
         services.AddSingleton<BingRepository>();
         services.AddSingleton<InsightMetricsRepository>();
         services.AddSingleton<PortfolioRepository>();
+        services.AddSingleton<AiEvidenceRepository>();
+        services.AddSingleton<AiLocalStore>();
+        services.AddSingleton<AiResponseValidator>();
+        services.AddSingleton<IOpenAiAnalysisClient>(_ => new OpenAiAnalysisClient());
+        services.AddSingleton<AiAnalysisService>();
+        services.AddTransient<AiAnalysisViewModel>();
+        services.AddTransient<AiSettingsViewModel>();
 
         services.AddSingleton<UptimeClient>();
         services.AddSingleton<SitemapClient>();

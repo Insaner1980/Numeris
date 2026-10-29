@@ -65,7 +65,7 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
-        <ScrollViewer                       Background="Transparent"
+        <ScrollViewer x:Name="ReportScroll" Background="Transparent"
                       Padding="{StaticResource PagePadding}"
                       HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="{StaticResource PageSectionSpacing}"
@@ -106,6 +106,14 @@
                                   AutomationProperties.Name="Domain"
                                   IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}"
                                   SelectionChanged="DomainCombo_SelectionChanged" />
+                        <CommandBar DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True" Background="Transparent">
+                            <AppBarButton x:Name="AiBriefingButton" Label="AI briefing" Click="AiBriefing_Click" AutomationProperties.Name="AI briefing" />
+                            <CommandBar.SecondaryCommands>
+                                <AppBarButton Label="Explain visitor change" Tag="visitors" Click="ExplainMetric_Click" />
+                                <AppBarButton Label="Explain Google click change" Tag="google_clicks" Click="ExplainMetric_Click" />
+                                <AppBarButton Label="Explain Bing click change" Tag="bing_clicks" Click="ExplainMetric_Click" />
+                            </CommandBar.SecondaryCommands>
+                        </CommandBar>
                         <Grid x:Name="ToolbarActionRow"
                               ColumnSpacing="8"
                               HorizontalAlignment="Left">
@@ -214,7 +222,7 @@
                                        Style="{StaticResource MetaTextStyle}" />
                             <Border Grid.Row="3"
                                     x:Name="TrafficChartHost"
-                                    MinHeight="240"
+                                    MinHeight="{StaticResource ReportSecondaryChartHeight}"
                                     Margin="0,12,0,0"
                                     Background="Transparent" />
                         </Grid>
@@ -287,6 +295,7 @@
                                                            TextWrapping="WrapWholeWords"
                                                            Foreground="{StaticResource NumerisTextSecondaryBrush}"
                                                            Margin="0,4,0,0" />
+                                                <Button Content="Explain this change" Tag="{x:Bind}" Click="ExplainFinding_Click" AutomationProperties.Name="Explain this attention item" />
                                             </StackPanel>
                                             <FontIcon Grid.Column="2"
                                                       Glyph="&#xE76C;"
@@ -301,6 +310,20 @@
                     </StackPanel>
                 </Border>
             </Grid>
+
+            <Border x:Name="SearchChartCard"
+                    Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}"
+                    Style="{StaticResource ChartCardBorderStyle}">
+                <StackPanel Spacing="{StaticResource Space4}">
+                    <controls:CardHeader Title="Search clicks" Subtitle="Google and Bing" />
+                    <TextBlock Text="{x:Bind ViewModel.SearchClicksTotal, Mode=OneWay}"
+                               Style="{StaticResource HeroValueTextStyle}" />
+                    <TextBlock Text="{x:Bind ViewModel.SearchClicksDetail, Mode=OneWay}"
+                               Style="{StaticResource MetaTextStyle}" />
+                    <Border x:Name="SearchChartHost" MinHeight="{StaticResource ReportSecondaryChartHeight}"
+                            AutomationProperties.Name="Google and Bing search clicks over time" />
+                </StackPanel>
+            </Border>
 
             <Border x:Name="SitesCard"
                     Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}"
@@ -527,6 +550,7 @@
                                  Severity="Error"
                                  Message="{x:Bind PageDetail.ErrorMessage, Mode=OneWay}"
                                  IsClosable="False" />
+                        <Button Content="Analyze this page" Click="AnalyzePage_Click" />
 
                         <Grid ColumnSpacing="{StaticResource Space3}" RowSpacing="{StaticResource Space3}">
                             <Grid.ColumnDefinitions>
@@ -635,5 +659,9 @@
                 </ScrollViewer>
             </Grid>
         </Border>
+        <controls:AiAnalysisPanel x:Name="AnalysisPanel" HorizontalAlignment="Right"
+                                  Width="{StaticResource AiPanelPreferredWidth}" MaxWidth="{StaticResource AiPanelMaxWidth}"
+                                  Margin="{StaticResource AiPanelMargin}" Visibility="{x:Bind Analysis.IsOpen, Mode=OneWay}"
+                                  CloseRequested="Analysis_Close" BackRequested="Analysis_Back" EvidenceRequested="Analysis_Evidence" />
     </Grid>
 </Page>

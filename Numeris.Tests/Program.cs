@@ -13,6 +13,26 @@ using Numeris.Services.Performance;
 using Numeris.ViewModels;
 using Numeris.ViewModels.Sources;
 
+if (args.Length is 1 or 2 && args[0] == "--charts-ui")
+{
+    Run("Charts preserve data and render in isolated WinUI", () => NativeUiRegressionTests.Run(args.Length == 2 ? args[1] : null, chartsOnly: true));
+    return;
+}
+
+if (args.Length is 1 or 2 && args[0] == "--ai-ui")
+{
+    Run("AI panel uses isolated native WinUI controls", () => NativeUiRegressionTests.Run(args.Length == 2 ? args[1] : null, aiOnly: true));
+    return;
+}
+
+if (args.SequenceEqual(new[] { "--ai-analysis" }))
+{
+    Run("AI evidence preserves scope and missing data", AiEvidenceRegressionTests.Run);
+    Run("AI state updates preserve durable reservations", AiAnalysisRegressionTests.Run);
+    Run("AI HTTP uses bounded Responses requests", AiClientRegressionTests.Run);
+    return;
+}
+
 if (args.SequenceEqual(new[] { "--search-coverage" }))
 {
     RunSearchCoverageTests(focused: true);
@@ -78,6 +98,9 @@ if (args.Contains("--credential-vault", StringComparer.Ordinal))
 }
 
 
+Run("AI evidence preserves scope and missing data", AiEvidenceRegressionTests.Run);
+Run("AI state updates preserve durable reservations", AiAnalysisRegressionTests.Run);
+Run("AI HTTP uses bounded Responses requests", AiClientRegressionTests.Run);
 RunSearchCoverageTests();
 Run("Android export encrypts isolated reports and preserves source and cancellation", () => AndroidExportRegressionTests.Run(null));
 Run("Cloudflare saves replaces reloads and deletes credentials", SourcesPersistenceRegressionTests.CloudflareSavesReplacesAndDeletes);
@@ -119,6 +142,7 @@ Run("OAuth expires when the browser does not return", OAuthRegressionTests.Times
 Run("OAuth rejects denied and mismatched callbacks without claiming success", OAuthRegressionTests.RejectsDeniedAndMismatchedCallbacks);
 Run("OAuth requires an access token in a successful response", OAuthRegressionTests.ValidatesTokenResponses);
 Run("Search metadata saves preserve sites only for the same client", SearchConsoleReviewRegressionTests.PreservesSitesOnSameClientMetadataSave);
+Run("Search property selection preserves authorized HTTP identities and priority", SearchConsoleReviewRegressionTests.PreservesPropertySelectionPriority);
 Run("Search inspection rejects unrelated property URLs before HTTP", SearchConsoleReviewRegressionTests.RejectsInspectionUrlsOutsideThePropertyBeforeHttp);
 Run("Search inspection accepts authorized property boundaries", SearchConsoleReviewRegressionTests.AcceptsInspectionPropertyMembershipBoundaries);
 Run("Search sync preserves stored state without authorized property matches", SearchConsoleReviewRegressionTests.SyncPreservesStateWithoutAuthorizedMatches);
@@ -1218,8 +1242,8 @@ Run("Matte chart and delta resources are centralized in Tokens.xaml", () =>
     Contains(tokens, "ChartSecondaryColor\">#83B8C0");
     Contains(tokens, "ChartTertiaryColor\">#A8A39C");
     Contains(tokens, "ChartMutedColor\">#A8A39C");
-    Contains(tokens, "ChartBarNeutralColor\">#FF4A4D55");
-    Contains(tokens, "ChartBarMutedColor\">#FF2D2F35");
+    Contains(tokens, "ChartBarNeutralColor\">#FF77746F");
+    Contains(tokens, "ChartBarMutedColor\">#FF47494F");
     Contains(tokens, "ChartBarHighlightColor\">#FFF56E0F");
     Contains(tokens, "SuccessColor\">#67D391");
     Contains(tokens, "WarningColor\">#E09145");
@@ -1369,9 +1393,11 @@ Run("Overview charts use a shared Fluent chart theme", () =>
     Contains(chartTheme, "new SolidColorPaint(ChartPalette.GridLine)");
     Contains(chartTheme, "new SolidColorPaint(ChartPalette.AxisText)");
     Contains(chartTheme, "CreateChartSurface");
-    Contains(chartTheme, "ChartMeshOpacity");
-    Contains(chartTheme, "Polyline");
-    Contains(chartTheme, "Ellipse");
+    NotContains(chartTheme, "CreateMeshBackdrop");
+    NotContains(chartTheme, "Polyline");
+    NotContains(chartTheme, "Ellipse");
+    Contains(chartTheme, "LineSmoothness = 0,");
+    Contains(chartTheme, "new ChartTooltip()");
     Contains(chartTheme, "LegendTextPaint");
     Contains(chartTheme, "HorizontalAlignment = HorizontalAlignment.Stretch");
     Contains(chartTheme, "VerticalAlignment = VerticalAlignment.Stretch");

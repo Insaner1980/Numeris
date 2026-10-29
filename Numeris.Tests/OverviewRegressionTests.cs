@@ -236,7 +236,7 @@ internal static class OverviewRegressionTests
             new CloudflareSyncService(new CloudflareGraphqlClient(), cf, vault, connections),
             new SearchConsoleSyncService(new SearchConsoleClient(), new GoogleOAuthClient(), sc, sitemap, vault, connections),
             new BingWebmasterSyncService(new BingWebmasterClient(), bing, connections, vault),
-            new PerformanceSyncService(new CruxClient(), new PageSpeedClient(), performance, connections, vault));
+            new PerformanceSyncService(new CruxClient(), new PageSpeedClient(), performance, connections, vault), sc, bing);
         typeof(DashboardViewModel).GetProperty("IsLoading")!.SetValue(viewModel, false);
         var refresh = typeof(DashboardViewModel).GetMethod("RefreshAsync") ?? throw new InvalidOperationException("Overview refresh is missing");
         var gate = (SemaphoreSlim)typeof(SqliteDatabase).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(database)!;
