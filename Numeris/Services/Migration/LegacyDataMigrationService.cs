@@ -388,7 +388,7 @@ public sealed class LegacyDataMigrationService
         public string CredentialService { get; init; } = "";
     }
 
-    private sealed class LegacyConnectionRow
+    internal sealed class LegacyConnectionRow
     {
         public string Status { get; set; } = "";
         public string? Config { get; set; }
@@ -467,7 +467,7 @@ public sealed class LegacyDataMigrationService
         public List<LegacyWebAnalyticsSite> Sites { get; set; } = new();
     }
 
-    private sealed class LegacyWebAnalyticsSite
+    internal sealed class LegacyWebAnalyticsSite
     {
         public string Domain { get; set; } = "";
         public string SiteTag { get; set; } = "";

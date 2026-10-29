@@ -1,0 +1,66 @@
+<UserControl
+    x:Class="Numeris.Controls.AiAnalysisPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Numeris.Controls"
+    TabFocusNavigation="Cycle" KeyDown="Panel_KeyDown">
+    <Border Background="{StaticResource CardSurfaceBrush}" BorderBrush="{StaticResource NumerisCardBorderBrush}"
+            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="ContentStack" Padding="{StaticResource AiPanelPadding}" Spacing="{StaticResource AiSectionSpacing}">
+                <Grid MinHeight="48" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <TextBlock Text="AI analysis" Style="{StaticResource SectionTitleTextBlockStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button x:Name="CloseButton" Grid.Column="1" Style="{StaticResource PanelIconButtonStyle}" Click="Close_Click" AutomationProperties.Name="Close AI analysis">
+                        <FontIcon Glyph="&#xE711;" FontSize="14" />
+                    </Button>
+                </Grid>
+                <StackPanel Spacing="8">
+                    <ComboBox x:Name="ModeCombo" Header="Analysis" HorizontalAlignment="Stretch" AutomationProperties.Name="Analysis mode" SelectionChanged="Mode_Changed">
+                        <ComboBoxItem><TextBlock Text="AI briefing" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem><TextBlock Text="Analyze this page" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem><TextBlock Text="Explain this change" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem><TextBlock Text="Suggested actions" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem><TextBlock Text="Ask about reports" TextWrapping="Wrap" /></ComboBoxItem>
+                    </ComboBox>
+                    <TextBlock x:Name="ScopeText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DatesText" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                    <ComboBox x:Name="MetricCombo" Header="Metric" HorizontalAlignment="Stretch" AutomationProperties.Name="Analysis metric" SelectionChanged="Metric_Changed">
+                        <ComboBoxItem><TextBlock Text="Choose a metric" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="visitors"><TextBlock Text="Cloudflare visitors" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="google_clicks"><TextBlock Text="Google clicks" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="bing_clicks"><TextBlock Text="Bing clicks" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="page_views"><TextBlock Text="Web Analytics page views" TextWrapping="Wrap" /></ComboBoxItem>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel x:Name="Questions" Spacing="12" Visibility="Collapsed">
+                    <ComboBox x:Name="PreparedCombo" Header="Report question" HorizontalAlignment="Stretch" AutomationProperties.Name="Prepared report question" SelectionChanged="Question_Changed">
+                        <ComboBoxItem><TextBlock Text="Write a question" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="growth_contributors"><TextBlock Text="Growth contributors" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="visibility_without_clicks"><TextBlock Text="Visibility without clicks" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="attention_first"><TextBlock Text="Investigate first" TextWrapping="Wrap" /></ComboBoxItem>
+                        <ComboBoxItem Tag="data_limits"><TextBlock Text="Report limitations" TextWrapping="Wrap" /></ComboBoxItem>
+                    </ComboBox>
+                    <TextBox x:Name="QuestionBox" Header="Your question" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="500" MinHeight="96" TextChanged="QuestionText_Changed" KeyDown="Question_KeyDown" AutomationProperties.Name="Question about selected reports" />
+                    <TextBlock Text="Enter adds a line break. Ctrl+Enter sends. Your question stays within the selected sites and dates." Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <Expander.Header><TextBlock Text="Data sent for this analysis" TextWrapping="Wrap" MaxWidth="220" /></Expander.Header>
+                    <TextBlock x:Name="PreviewText" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                </Expander>
+                <StackPanel Spacing="8">
+                    <controls:NumerisLogo x:Name="LoadingLogo" Style="{StaticResource ReportLoadingLogoStyle}" Visibility="Collapsed" />
+                    <TextBlock x:Name="StatusText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+                <StackPanel x:Name="ResultContent" Spacing="{StaticResource AiSectionSpacing}" />
+                <StackPanel x:Name="CoverageContent" Spacing="8" />
+                <StackPanel Spacing="8">
+                    <Button x:Name="GenerateButton" Height="Auto" MinHeight="40" Padding="16,8" HorizontalAlignment="Stretch" Style="{StaticResource PrimaryActionButtonStyle}" Content="Generate analysis" Click="Generate_Click" />
+                    <Button x:Name="CancelButton" Height="Auto" MinHeight="40" Padding="16,8" AutomationProperties.Name="Cancel analysis" Click="Cancel_Click" Visibility="Collapsed"><TextBlock Text="Cancel analysis" TextWrapping="Wrap" /></Button>
+                    <Button Height="Auto" MinHeight="40" Padding="16,8" Click="Settings_Click"><TextBlock Text="AI settings" TextWrapping="Wrap" /></Button>
+                    <Button x:Name="BackButton" Height="Auto" MinHeight="40" Padding="16,8" Click="Back_Click" Visibility="Collapsed"><TextBlock Text="Back to page details" TextWrapping="Wrap" /></Button>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

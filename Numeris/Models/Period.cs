@@ -25,11 +25,11 @@ public static class PeriodExtensions
 
     public static string ShortLabel(this Period period) => period switch
     {
-        Period.Last7Days => "7d",
-        Period.Last30Days => "30d",
-        Period.Last90Days => "90d",
+        Period.Last7Days => "7 days",
+        Period.Last30Days => "30 days",
+        Period.Last90Days => "90 days",
         Period.All => "All",
-        _ => "7d"
+        _ => "7 days"
     };
 
     public static string DisplayLabel(this Period period) => period switch

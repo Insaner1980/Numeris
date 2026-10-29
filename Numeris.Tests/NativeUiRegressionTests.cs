@@ -20,6 +20,7 @@ using Numeris.Controls;
 using Numeris.Models;
 using Numeris.Services.Database.Repositories;
 using Numeris.Services.Api;
+using Numeris.Services.Ai;
 using Numeris.Converters;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -28,7 +29,7 @@ using Windows.Storage.Streams;
 
 internal static partial class NativeUiRegressionTests
 {
-    public static void Run(string? captureDirectory = null)
+    public static void Run(string? captureDirectory = null, bool aiOnly = false, bool chartsOnly = false)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -40,7 +41,7 @@ internal static partial class NativeUiRegressionTests
                 {
                     SynchronizationContext.SetSynchronizationContext(
                         new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-                    _ = new TestApplication(error => failure = error, captureDirectory);
+                    _ = new TestApplication(error => failure = error, captureDirectory, aiOnly, chartsOnly);
                 });
             }
             catch (Exception ex) { failure = ex; }
@@ -48,7 +49,7 @@ internal static partial class NativeUiRegressionTests
         { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (!thread.Join(TimeSpan.FromSeconds(90))) throw new TimeoutException("Isolated WinUI tests did not finish");
+        if (!thread.Join(TimeSpan.FromSeconds(180))) throw new TimeoutException("Isolated WinUI tests did not finish");
         if (failure is not null) throw new InvalidOperationException($"Isolated WinUI tests failed: {failure}", failure);
     }
 
@@ -56,10 +57,14 @@ internal static partial class NativeUiRegressionTests
     {
         private readonly Action<Exception> _fail;
         private readonly string? _captureDirectory;
-        public TestApplication(Action<Exception> fail, string? captureDirectory)
+        private readonly bool _aiOnly;
+        private readonly bool _chartsOnly;
+        public TestApplication(Action<Exception> fail, string? captureDirectory, bool aiOnly, bool chartsOnly)
         {
             _fail = fail;
             _captureDirectory = captureDirectory;
+            _aiOnly = aiOnly;
+            _chartsOnly = chartsOnly;
             if (captureDirectory is not null) Directory.CreateDirectory(captureDirectory);
         }
 
@@ -90,6 +95,10 @@ internal static partial class NativeUiRegressionTests
                 services.AddSingleton<AndroidReportExporter>();
                 services.AddSingleton(settings);
                 services.AddSingleton(CredentialVaultRegressionTests.CreateVault());
+                services.AddSingleton(new AiLocalStore(Path.Combine(directory, "ai-analysis-state.json")));
+                services.AddSingleton<AiResponseValidator>();
+                services.AddSingleton<IOpenAiAnalysisClient>(new AiAnalysisRegressionTests.FakeClient());
+                services.AddSingleton<AiAnalysisService>();
                 services.AddSingleton<ShellViewModel>();
                 services.AddTransient<Numeris.MainWindow>();
                 using var provider = services.BuildServiceProvider();
@@ -97,6 +106,16 @@ internal static partial class NativeUiRegressionTests
                 window = new Window();
                 window.AppWindow.Resize(new Windows.Graphics.SizeInt32(1440, 900));
                 window.Activate();
+                if (_chartsOnly)
+                {
+                    await ChartUiRegressionTests.RunAsync(window, provider, database, _captureDirectory);
+                    return;
+                }
+                if (_aiOnly)
+                {
+                    await AiUiRegressionTests.RunAsync(window, provider, database, _captureDirectory);
+                    return;
+                }
                 foreach (var report in new[] { "Cloudflare", "Bing", "Search" })
                 {
                     ReportRefreshRegressionTests.HidesIncompleteSiteComparisons(report);
@@ -111,6 +130,7 @@ internal static partial class NativeUiRegressionTests
                 CheckControls(window);
                 CheckConverters();
                 await CheckLegacyImportStartupAsync(this, provider, database, directory);
+                await AiUiRegressionTests.RunAsync(window, provider, database, _captureDirectory);
                 window.Content = null;
             }
             catch (Exception ex) { _fail(ex); }
@@ -216,7 +236,7 @@ internal static partial class NativeUiRegressionTests
             {
                 var chartHost = (Border)page.FindName("TrafficChartHost");
                 var trafficChart = ((Grid)chartHost.Child).Children.OfType<LiveChartsCore.SkiaSharpView.WinUI.CartesianChart>().Single();
-                Require(trafficChart.Series.Count() > 1 && trafficChart.LegendPosition == LiveChartsCore.Measure.LegendPosition.Bottom,
+                Require(trafficChart.Series.Count() > 1 && trafficChart.LegendPosition == LiveChartsCore.Measure.LegendPosition.Top,
                     "The native traffic chart must expose a legend for its multiple series");
                 var originalSize = window.AppWindow.Size;
                 foreach (var width in new[] { 900, 1400, 900 })
@@ -305,7 +325,7 @@ internal static partial class NativeUiRegressionTests
         }
     }
 
-    private static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    internal static System.Collections.Generic.IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {
@@ -315,7 +335,7 @@ internal static partial class NativeUiRegressionTests
         }
     }
 
-    private static async Task CaptureAsync(UIElement element, string? directory, string name)
+    internal static async Task CaptureAsync(UIElement element, string? directory, string name)
     {
         if (directory is null) return;
         var bitmap = new RenderTargetBitmap();

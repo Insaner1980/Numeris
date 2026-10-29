@@ -10,7 +10,52 @@ namespace Numeris.Helpers;
 /// </summary>
 public static partial class DisplayFormat
 {
+    private const string DateWithYearFormat = "MMM d, yyyy";
     public const string Missing = "—";
+    public static string Usd(decimal value) => "USD " + value.ToString("0.00", Culture);
+    public static string AiDates(DateOnly start, DateOnly end) => start.ToString(DateWithYearFormat, Culture) + " – " + end.ToString(DateWithYearFormat, Culture);
+    public static string AiFactValue(double? value, string unit) => value is null ? Missing : unit switch
+    {
+        "ratio" => Percent(value.Value),
+        "score" => Number(value.Value * 100),
+        "position" => Decimal(value.Value),
+        "milliseconds" => Milliseconds(value.Value),
+        "number" => Number(value.Value, 2),
+        _ => Number(value.Value)
+    };
+    public static string AiMetric(string metric)
+    {
+        if (metric.EndsWith("_origin", StringComparison.Ordinal) || metric.EndsWith("_url", StringComparison.Ordinal))
+        {
+            var scopeIndex = metric.LastIndexOf('_');
+            var deviceIndex = metric.LastIndexOf('_', scopeIndex - 1);
+            if (deviceIndex > 0)
+                return "CrUX " + MetricLabel(metric[..deviceIndex]) + " (" + DeviceLabel(metric[(deviceIndex + 1)..scopeIndex])
+                    + (metric.EndsWith("_origin", StringComparison.Ordinal) ? ", site context)" : ", URL)");
+        }
+        return metric switch
+        {
+            "visitors" => "Cloudflare visitors",
+            "google_clicks" => "Google clicks",
+            "bing_clicks" => "Bing clicks",
+            "page_views" => "Web Analytics page views",
+            "google_impressions" => "Google impressions",
+            "google_position" => "Google position",
+            "query_clicks" => "Query clicks",
+            "active_sitemap_urls" => "Active sitemap URLs",
+            "inspected_urls" => "Inspected URLs",
+            "indexed_urls" => "Indexed inspected URLs",
+            "performance_mobile" => "PageSpeed mobile",
+            "performance_desktop" => "PageSpeed desktop",
+            "audit_context" => "Lab audit",
+            "server_errors" => "Server errors",
+            "client_errors" => "Client errors",
+            "requests" => "Requests",
+            "new_stored_queries" => "New queries in stored reports",
+            "stale_or_unsynced_sources" => "Sources needing an update",
+            _ => Humanize(metric)
+        };
+    }
 
     [GeneratedRegex("(?<=[a-z])(?=[A-Z])", RegexOptions.None, 1000)]
     private static partial Regex WordBoundaryPattern();
@@ -96,7 +141,7 @@ public static partial class DisplayFormat
 
     /// <summary>Päivämäärä: "Oct 8, 2026".</summary>
     public static string Date(string? isoDate)
-        => TryParseDate(isoDate, out var parsed) ? parsed.ToLocalTime().ToString("MMM d, yyyy", Culture) : Fallback(isoDate);
+        => TryParseDate(isoDate, out var parsed) ? parsed.ToLocalTime().ToString(DateWithYearFormat, Culture) : Fallback(isoDate);
 
     /// <summary>Aikaleima: "Oct 8, 2026, 19:29".</summary>
     public static string Timestamp(string? iso)
@@ -117,7 +162,7 @@ public static partial class DisplayFormat
         if (elapsed < TimeSpan.FromDays(1)) return $"{(int)elapsed.TotalHours} h ago";
         if (elapsed < TimeSpan.FromDays(2)) return "yesterday";
         if (elapsed < TimeSpan.FromDays(14)) return $"{(int)elapsed.TotalDays} days ago";
-        return value.ToLocalTime().ToString("MMM d, yyyy", Culture);
+        return value.ToLocalTime().ToString(DateWithYearFormat, Culture);
     }
 
     /// <summary>CrUX-metriikan lyhenne: largest_contentful_paint → LCP.</summary>

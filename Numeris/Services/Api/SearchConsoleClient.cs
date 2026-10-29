@@ -17,7 +17,7 @@ namespace Numeris.Services.Api;
 public sealed class SearchConsoleClient
 {
     public const string SitesEndpoint = "https://www.googleapis.com/webmasters/v3/sites";
-    public const string UrlInspectionEndpoint = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect";
+    public static readonly Uri UrlInspectionEndpoint = new("https://searchconsole.googleapis.com/v1/urlInspection/index:inspect");
     public const string Scope = "https://www.googleapis.com/auth/webmasters.readonly";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -58,10 +58,10 @@ public sealed class SearchConsoleClient
         var candidates = new[]
         {
             $"sc-domain:{d}",
-            $"https://{d}/",
-            $"http://{d}/",
-            $"https://www.{d}/",
-            $"http://www.{d}/",
+            new UriBuilder(Uri.UriSchemeHttps, d).Uri.AbsoluteUri,
+            new UriBuilder(Uri.UriSchemeHttp, d).Uri.AbsoluteUri,
+            new UriBuilder(Uri.UriSchemeHttps, "www." + d).Uri.AbsoluteUri,
+            new UriBuilder(Uri.UriSchemeHttp, "www." + d).Uri.AbsoluteUri,
         };
         foreach (var candidate in candidates)
         {

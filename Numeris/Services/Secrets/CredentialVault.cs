@@ -17,6 +17,7 @@ public sealed class CredentialVault
     private const string CruxApiKeyResource = "Numeris.Crux.ApiKey";
     private const string PageSpeedApiKeyResource = "Numeris.PageSpeed.ApiKey";
     private const string BingApiKeyResource = "Numeris.BingWebmaster.ApiKey";
+    private const string OpenAiApiKeyResource = "Numeris.OpenAI.ApiKey";
 
     private readonly PasswordVault? _vault;
     private readonly Func<string, string, string> _readPassword;
@@ -107,6 +108,10 @@ public sealed class CredentialVault
 
     public void DeleteBingApiKey()
         => Delete(BingApiKeyResource, DefaultAccount);
+
+    public void SetOpenAiApiKey(string key) => Save(OpenAiApiKeyResource, DefaultAccount, key.Trim());
+    public string? GetOpenAiApiKey() => TryGet(OpenAiApiKeyResource, DefaultAccount);
+    public void DeleteOpenAiApiKey() => Delete(OpenAiApiKeyResource, DefaultAccount);
 
     public void RemoveRetiredCredentials()
     {

@@ -23,6 +23,26 @@ internal static partial class SearchConsoleReviewRegressionTests
     private const string Domain = "synthetic.example";
     private const string OldSync = "2000-01-01T00:00:00";
 
+    public static void PreservesPropertySelectionPriority()
+    {
+        string[] properties =
+        [
+            $"sc-domain:{Domain}",
+            $"https://{Domain}/",
+            $"http://{Domain}/",
+            $"https://www.{Domain}/",
+            $"http://www.{Domain}/",
+        ];
+        for (var index = 0; index < properties.Length; index++)
+        {
+            var available = properties.Skip(index).Reverse();
+            Require(SearchConsoleClient.PropertyForDomain(available, " SYNTHETIC.EXAMPLE ") == properties[index],
+                "Property selection must preserve domain, HTTPS, HTTP and www priority independently of API order");
+        }
+        Require(SearchConsoleClient.PropertyForDomain(properties, "unrelated.example") is null,
+            "Property selection must not return an unrelated authorized site");
+    }
+
     public static void PreservesSitesOnSameClientMetadataSave()
     {
         using var database = (SqliteDatabase)typeof(DatabaseReviewRegressionTests)
@@ -239,7 +259,7 @@ internal static partial class SearchConsoleReviewRegressionTests
         {
             var authorization = AuthorizationOrSitesResponse(request, body);
             if (authorization is not null) return authorization;
-            Require(request.RequestUri!.AbsoluteUri == SearchConsoleClient.UrlInspectionEndpoint && request.Method == HttpMethod.Post
+            Require(request.RequestUri == SearchConsoleClient.UrlInspectionEndpoint && request.Method == HttpMethod.Post
                 && request.Headers.Authorization?.Parameter == "synthetic-access", "Inspection must use the refreshed bearer token");
             using var payload = JsonDocument.Parse(body);
             var url = payload.RootElement.GetProperty("inspectionUrl").GetString()!;
@@ -298,7 +318,7 @@ internal static partial class SearchConsoleReviewRegressionTests
         {
             var authorization = AuthorizationOrSitesResponse(request, body);
             if (authorization is not null) return authorization;
-            Require(request.RequestUri!.AbsoluteUri == SearchConsoleClient.UrlInspectionEndpoint, "Only inspection requests are expected");
+            Require(request.RequestUri == SearchConsoleClient.UrlInspectionEndpoint, "Only inspection requests are expected");
             inspectionRequests++;
             return JsonResponse("{\"error\":{\"message\":\"synthetic provider failure\"}}", HttpStatusCode.ServiceUnavailable);
         }));

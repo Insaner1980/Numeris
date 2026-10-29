@@ -366,7 +366,7 @@ internal static partial class PerformanceReviewRegressionTests
             new InsightMetricsRepository(database),
             new CloudflareSyncService(new CloudflareGraphqlClient(), cf, vault, connections),
             new SearchConsoleSyncService(new SearchConsoleClient(), new GoogleOAuthClient(), sc, sitemap, vault, connections),
-            new BingWebmasterSyncService(new BingWebmasterClient(), bing, connections, vault), sync)
+            new BingWebmasterSyncService(new BingWebmasterClient(), bing, connections, vault), sync, sc, bing)
         { IsLoading = false };
     }
 

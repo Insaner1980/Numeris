@@ -15,5 +15,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Numeris\Numeris.csproj" />
+    <None Update="Fixtures\AiAnalysis\evaluation.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

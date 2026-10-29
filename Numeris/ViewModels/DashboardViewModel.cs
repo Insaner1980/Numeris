@@ -38,6 +38,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     private readonly SitemapRepository _sitemapRepo;
     private readonly HealthRepository _healthRepo;
     private readonly PortfolioRepository _portfolioRepo;
+    private readonly SearchConsoleRepository _searchRepo;
+    private readonly BingRepository _bingRepo;
     private readonly InsightMetricsRepository _insightMetricsRepo;
     private readonly CloudflareSyncService _cloudflareSync;
     private readonly SearchConsoleSyncService _searchSync;
@@ -72,6 +74,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] public partial string SearchClicksTotal { get; set; } = DisplayFormat.Missing;
     [ObservableProperty] public partial string SearchClicksDetail { get; set; } = "";
+    [ObservableProperty] public partial ISeries[] SearchSeries { get; set; } = Array.Empty<ISeries>();
+    [ObservableProperty] public partial Axis[] SearchXAxes { get; set; } = Array.Empty<Axis>();
+    [ObservableProperty] public partial Axis[] SearchYAxes { get; set; } = Array.Empty<Axis>();
     [ObservableProperty] public partial string IndexedShare { get; set; } = DisplayFormat.Missing;
     [ObservableProperty] public partial string IndexedDetail { get; set; } = "";
     [ObservableProperty] public partial string UptimeShare { get; set; } = DisplayFormat.Missing;
@@ -94,7 +99,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         CloudflareSyncService cloudflareSync,
         SearchConsoleSyncService searchSync,
         BingWebmasterSyncService bingSync,
-        PerformanceSyncService performanceSync)
+        PerformanceSyncService performanceSync,
+        SearchConsoleRepository searchRepo,
+        BingRepository bingRepo)
     {
         _shell = shell;
         _summaryRepo = summaryRepo;
@@ -102,6 +109,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _sitemapRepo = sitemapRepo;
         _healthRepo = healthRepo;
         _portfolioRepo = portfolioRepo;
+        _searchRepo = searchRepo;
+        _bingRepo = bingRepo;
         _insightMetricsRepo = insightMetricsRepo;
         _cloudflareSync = cloudflareSync;
         _searchSync = searchSync;
@@ -175,6 +184,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             var lastSyncTask = _summaryRepo.GetLatestSyncAsync();
             var trafficTask = _cfRepo.GetTrafficDailyAsync(domain, startStr, endStr);
             var previousTrafficTask = _cfRepo.GetTrafficDailyAsync(domain, previousStartStr, previousEndStr);
+            var googleTrafficTask = _searchRepo.GetSearchDailyAsync(domain, startStr, endStr);
+            var bingTrafficTask = _bingRepo.GetTrafficDailyAsync(domain, startStr, endStr);
             var sitemapTask = _sitemapRepo.ListUrlsAsync(domain);
             var uptimeTask = Task.WhenAll(scope.Select(_healthRepo.GetUptimeStatusAsync));
             var topPagesTask = _portfolioRepo.GetTopPagesAsync(domain, startStr, endStr, TopPageLimit);
@@ -182,7 +193,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             var siteRowsTask = Task.WhenAll(sites.Select(site => LoadSiteRowAsync(site, range.Days, startStr, endStr, site == domain)));
 
             await Task.WhenAll(summaryTask, bingSummaryTask, lastSyncTask, trafficTask, previousTrafficTask, sitemapTask,
-                uptimeTask, topPagesTask, insightsTask, siteRowsTask);
+                uptimeTask, topPagesTask, insightsTask, siteRowsTask, googleTrafficTask, bingTrafficTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
             var summary = await summaryTask;
@@ -194,6 +205,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             VisitorsChangePct = summary.VisitorsChangePct;
             VisitorsDetail = DataDetail("Cloudflare", summary.VisitorsDays, range.Days, summary.VisitorsLatestDate);
             BuildTrafficChart(await trafficTask, await previousTrafficTask, range.Days);
+            BuildSearchChart(await googleTrafficTask, await bingTrafficTask);
 
             var hasSearch = summary.ClicksDays > 0 || bingSummary.Days > 0;
             SearchClicksTotal = hasSearch ? DisplayFormat.Number(summary.ClicksTotal + bingSummary.Clicks) : DisplayFormat.Missing;
@@ -413,5 +425,17 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         };
         TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates), LabelsRotation = 0 }) };
         TrafficYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
+    }
+
+    private void BuildSearchChart(List<SearchDay> google, List<BingTrafficDay> bing)
+    {
+        var dates = DateSeries.ContinuousDates(google.Select(row => row.Date).Concat(bing.Select(row => row.Date)));
+        SearchSeries = new ISeries[]
+        {
+            ChartTheme.CreateLineSeries("Google", DateSeries.Align(dates, DateSeries.SumByDate(google, row => row.Date, row => row.TotalClicks)), ChartPalette.Accent, area: false),
+            ChartTheme.CreateLineSeries("Bing", DateSeries.Align(dates, DateSeries.SumByDate(bing, row => row.Date, row => row.Clicks)), ChartPalette.Secondary, area: false),
+        };
+        SearchXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates), LabelsRotation = 0 }) };
+        SearchYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
     }
 }

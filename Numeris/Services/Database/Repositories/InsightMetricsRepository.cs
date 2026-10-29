@@ -11,7 +11,6 @@ namespace Numeris.Services.Database.Repositories;
 public sealed class InsightMetricsRepository
 {
     private const string DomainColumn = "domain";
-    private const string SiteUrlColumn = "site_url";
 
     private readonly SqliteDatabase _db;
 
@@ -29,16 +28,16 @@ public sealed class InsightMetricsRepository
             var sitemapFilter = DomainFilter(domainOrAll, DomainColumn);
 
             return new InsightMetrics(
-                CloudflareVisitors: SumWindow(connection, "cloudflare_traffic", "unique_visitors", "date", DomainColumn, range, cloudflareFilter),
+                CloudflareVisitors: SumWindow(connection, "cloudflare_traffic", "unique_visitors", "date", range, cloudflareFilter),
                 GoogleImpressions: SearchConsoleWindow(connection, "impressions", range, searchFilter),
                 GoogleClicks: SearchConsoleWindow(connection, "clicks", range, searchFilter),
                 GoogleMobileClicks: SearchDeviceWindow(connection, "clicks", range, searchFilter),
                 GoogleMobileImpressions: SearchDeviceWindow(connection, "impressions", range, searchFilter),
                 PageSpeedMobileScore: PageSpeedMobileScoreWindow(connection, range, pageSpeedFilter),
-                BingImpressions: SumWindow(connection, "bing_rank_traffic", "impressions", "date", SiteUrlColumn, range, bingFilter),
-                BingClicks: SumWindow(connection, "bing_rank_traffic", "clicks", "date", SiteUrlColumn, range, bingFilter),
+                BingImpressions: SumWindow(connection, "bing_rank_traffic", "impressions", "date", range, bingFilter),
+                BingClicks: SumWindow(connection, "bing_rank_traffic", "clicks", "date", range, bingFilter),
                 CloudflareCacheHitRatio: CacheHitRatioWindow(connection, range, cloudflareFilter),
-                CloudflareThreats: SumWindow(connection, "cloudflare_traffic", "threats", "date", DomainColumn, range, cloudflareFilter),
+                CloudflareThreats: SumWindow(connection, "cloudflare_traffic", "threats", "date", range, cloudflareFilter),
                 HttpStatus: StatusCodeSummary(connection, range, cloudflareFilter),
                 Indexing: IndexingSummary(connection, sitemapFilter),
                 Freshness: SourceFreshness(connection),
@@ -53,7 +52,6 @@ public sealed class InsightMetricsRepository
         string table,
         string column,
         string dateColumn,
-        string identityColumn,
         DateWindowRange range,
         Filter filter)
     {
@@ -70,7 +68,7 @@ public sealed class InsightMetricsRepository
             """;
         return QueryWindow(connection, sql, filter.WithRange(range)) with
         {
-            HasComparison = HasPairedHistory(connection, table, identityColumn, dateColumn, $"{column} IS NOT NULL", range, filter),
+            HasComparison = HasPairedHistory(connection, table, column, range, filter),
         };
     }
 
@@ -95,8 +93,7 @@ public sealed class InsightMetricsRepository
             """;
         return QueryWindow(connection, sql, filter.WithRange(range)) with
         {
-            HasComparison = HasPairedHistory(connection, "search_console", SiteUrlColumn, "date",
-                "(kind = 'daily' OR NOT EXISTS (SELECT 1 FROM search_console WHERE kind = 'daily' " + filter.WhereClause + "))", range, filter),
+            HasComparison = HasPairedHistory(connection, "search_console", column, range, filter),
         };
     }
 
@@ -117,7 +114,7 @@ public sealed class InsightMetricsRepository
             """;
         return QueryWindow(connection, sql, filter.WithRange(range)) with
         {
-            HasComparison = HasPairedHistory(connection, "search_devices", SiteUrlColumn, "date", "LOWER(device) = 'mobile'", range, filter),
+            HasComparison = HasPairedHistory(connection, "search_devices", column, range, filter),
         };
     }
 
@@ -138,8 +135,7 @@ public sealed class InsightMetricsRepository
             """;
         return QueryWindow(connection, sql, filter.WithRange(range)) with
         {
-            HasComparison = HasPairedHistory(connection, "pagespeed_runs", "url", "analysis_utc",
-                "strategy = 'MOBILE' AND performance_score IS NOT NULL", range, filter),
+            HasComparison = HasPairedHistory(connection, "pagespeed_runs", "performance_score", range, filter),
         };
     }
 
@@ -158,7 +154,7 @@ public sealed class InsightMetricsRepository
             """;
         return QueryWindow(connection, sql, filter.WithRange(range)) with
         {
-            HasComparison = HasPairedHistory(connection, "cloudflare_traffic", DomainColumn, "date", "requests > 0", range, filter),
+            HasComparison = HasPairedHistory(connection, "cloudflare_traffic", "requests", range, filter),
         };
     }
 
@@ -166,21 +162,21 @@ public sealed class InsightMetricsRepository
     {
         var parameters = filter.WithRange(range);
         var totalRequests = connection.ExecuteScalar<long>(
-            $"""
+            """
             SELECT COALESCE(SUM(requests), 0)
             FROM cloudflare_traffic
             WHERE date >= @start AND date <= @end
-              {filter.WhereClause}
+              AND (@all = 1 OR domain = @domain)
             """,
             parameters);
         var errors = connection.QuerySingle<(long ClientErrors, long ServerErrors)>(
-            $"""
+            """
             SELECT
                 COALESCE(SUM(CASE WHEN status_code >= 400 AND status_code < 500 THEN requests ELSE 0 END), 0) AS ClientErrors,
                 COALESCE(SUM(CASE WHEN status_code >= 500 AND status_code < 600 THEN requests ELSE 0 END), 0) AS ServerErrors
             FROM cloudflare_status_codes
             WHERE date >= @start AND date <= @end
-              {filter.WhereClause}
+              AND (@all = 1 OR domain = @domain)
             """,
             parameters);
         return new StatusCodeSummary(totalRequests, errors.ClientErrors, errors.ServerErrors);
@@ -189,7 +185,7 @@ public sealed class InsightMetricsRepository
     private static IndexingSummary IndexingSummary(SqliteConnection connection, Filter filter)
     {
         var summary = connection.QuerySingle<(int Active, int Inspected, int Indexed)>(
-            $"""
+            """
             SELECT
                 COALESCE(SUM(CASE WHEN removed_at IS NULL THEN 1 ELSE 0 END), 0) AS Active,
                 COALESCE(SUM(CASE WHEN removed_at IS NULL AND (
@@ -201,9 +197,9 @@ public sealed class InsightMetricsRepository
                 ) THEN 1 ELSE 0 END), 0) AS Indexed
             FROM sitemap_urls
             WHERE 1 = 1
-              {filter.WhereClause}
+              AND (@all = 1 OR domain = @domain)
             """,
-            filter.Parameters);
+            filter.WithParameters());
         return new IndexingSummary(summary.Active, summary.Inspected, summary.Indexed);
     }
 
@@ -227,14 +223,14 @@ public sealed class InsightMetricsRepository
     private static SearchPageTrend? WorstDecliningPage(SqliteConnection connection, DateWindowRange range, Filter filter)
     {
         var row = connection.QuerySingleOrDefault<(string Page, long CurrentClicks, long PreviousClicks)>(
-            $"""
+            """
             WITH curr AS (
                 SELECT page, SUM(clicks) AS clicks
                 FROM search_console
                 WHERE kind = 'page'
                   AND date >= @start AND date <= @end
                   AND page IS NOT NULL AND page != ''
-                  {filter.WhereClause}
+                  AND (@all = 1 OR site_url = @siteUrl)
                 GROUP BY page
             ),
             prev AS (
@@ -243,7 +239,7 @@ public sealed class InsightMetricsRepository
                 WHERE kind = 'page'
                   AND date >= @prevStart AND date < @start
                   AND page IS NOT NULL AND page != ''
-                  {filter.WhereClause}
+                  AND (@all = 1 OR site_url = @siteUrl)
                 GROUP BY page
             )
             SELECT prev.page AS Page,
@@ -265,14 +261,14 @@ public sealed class InsightMetricsRepository
     private static int NewSearchQueryCount(SqliteConnection connection, DateWindowRange range, Filter filter)
     {
         return connection.ExecuteScalar<int>(
-            $"""
+            """
             WITH curr AS (
                 SELECT query, SUM(clicks) AS clicks
                 FROM search_console
                 WHERE kind = 'query'
                   AND date >= @start AND date <= @end
                   AND query IS NOT NULL AND query != '' AND query != '(not set)'
-                  {filter.WhereClause}
+                  AND (@all = 1 OR site_url = @siteUrl)
                 GROUP BY query
             ),
             prev AS (
@@ -281,7 +277,7 @@ public sealed class InsightMetricsRepository
                 WHERE kind = 'query'
                   AND date >= @prevStart AND date < @start
                   AND query IS NOT NULL AND query != '' AND query != '(not set)'
-                  {filter.WhereClause}
+                  AND (@all = 1 OR site_url = @siteUrl)
             )
             SELECT COUNT(*)
             FROM curr
@@ -299,22 +295,46 @@ public sealed class InsightMetricsRepository
         return new MetricWindow(row.Current ?? 0, row.Previous ?? 0, row.Current.HasValue, row.Previous.HasValue);
     }
 
-    private static bool HasPairedHistory(SqliteConnection connection, string table, string identityColumn,
-        string dateColumn, string predicate, DateWindowRange range, Filter filter)
+    private static bool HasPairedHistory(SqliteConnection connection, string table, string column,
+        DateWindowRange range, Filter filter)
     {
-        return connection.ExecuteScalar<bool>($"""
+        var parameters = filter.WithRange(range);
+        parameters.Add("table", table);
+        parameters.Add("column", column);
+        return connection.ExecuteScalar<bool>("""
+            WITH history AS (
+                SELECT domain AS site, date FROM cloudflare_traffic
+                WHERE @table = 'cloudflare_traffic' AND (@all = 1 OR domain = @domain)
+                  AND ((@column = 'unique_visitors' AND unique_visitors IS NOT NULL)
+                    OR (@column = 'threats' AND threats IS NOT NULL)
+                    OR (@column = 'requests' AND requests > 0))
+                UNION ALL
+                SELECT site_url AS site, date FROM bing_rank_traffic
+                WHERE @table = 'bing_rank_traffic' AND (@all = 1 OR site_url LIKE @siteUrl || '%')
+                  AND ((@column = 'clicks' AND clicks IS NOT NULL)
+                    OR (@column = 'impressions' AND impressions IS NOT NULL))
+                UNION ALL
+                SELECT site_url AS site, date FROM search_console
+                WHERE @table = 'search_console' AND (@all = 1 OR site_url = @siteUrl)
+                  AND (kind = 'daily' OR NOT EXISTS (
+                    SELECT 1 FROM search_console WHERE kind = 'daily' AND (@all = 1 OR site_url = @siteUrl)))
+                UNION ALL
+                SELECT site_url AS site, date FROM search_devices
+                WHERE @table = 'search_devices' AND LOWER(device) = 'mobile' AND (@all = 1 OR site_url = @siteUrl)
+                UNION ALL
+                SELECT url AS site, analysis_utc AS date FROM pagespeed_runs
+                WHERE @table = 'pagespeed_runs' AND strategy = 'MOBILE' AND performance_score IS NOT NULL
+                  AND (@all = 1 OR url = @homePageUrl OR url LIKE @urlPrefix)
+            )
             SELECT COUNT(*) = 0
             FROM (
-                SELECT {identityColumn}
-                FROM {table}
-                WHERE {dateColumn} >= @prevStart AND {dateColumn} < @endExclusive
-                  AND {predicate}
-                  {filter.WhereClause}
-                GROUP BY {identityColumn}
-                HAVING MAX(CASE WHEN {dateColumn} >= @start THEN 1 ELSE 0 END) = 0
-                    OR MAX(CASE WHEN {dateColumn} < @start THEN 1 ELSE 0 END) = 0
+                SELECT site FROM history
+                WHERE date >= @prevStart AND date < @endExclusive
+                GROUP BY site
+                HAVING MAX(CASE WHEN date >= @start THEN 1 ELSE 0 END) = 0
+                    OR MAX(CASE WHEN date < @start THEN 1 ELSE 0 END) = 0
             )
-            """, filter.WithRange(range));
+            """, parameters);
     }
 
     private static DateWindowRange DateWindow(int days)
@@ -386,13 +406,26 @@ public sealed class InsightMetricsRepository
     {
         public static Filter Empty { get; } = new("", new DynamicParameters());
 
-        public DynamicParameters WithRange(DateWindowRange range)
+        public DynamicParameters WithParameters()
         {
-            var parameters = new DynamicParameters();
+            var parameters = new DynamicParameters(new
+            {
+                all = WhereClause.Length == 0,
+                domain = (string?)null,
+                siteUrl = (string?)null,
+                homePageUrl = (string?)null,
+                urlPrefix = (string?)null
+            });
             foreach (var name in Parameters.ParameterNames)
             {
                 parameters.Add(name, Parameters.Get<object?>(name));
             }
+            return parameters;
+        }
+
+        public DynamicParameters WithRange(DateWindowRange range)
+        {
+            var parameters = WithParameters();
             parameters.Add("start", range.Start);
             parameters.Add("end", range.End);
             parameters.Add("endExclusive", range.EndExclusive);

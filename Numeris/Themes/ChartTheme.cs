@@ -12,12 +12,9 @@ using LiveChartsCore.SkiaSharpView.Painting.Effects;
 using LiveChartsCore.SkiaSharpView.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
 using Numeris.Controls;
 using Numeris.Helpers;
 using SkiaSharp;
-using Windows.Foundation;
 
 namespace Numeris.Themes;
 
@@ -40,17 +37,20 @@ public static class ChartTheme
             Background = ThemeResources.Brush("TransparentLayerBrush"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Stretch,
-            LegendPosition = LegendPosition.Bottom,
+            LegendPosition = LegendPosition.Top,
+            Legend = new ChartLegend(),
             LegendTextPaint = new SolidColorPaint(ChartPalette.LegendText),
             LegendTextSize = 12,
             TooltipPosition = TooltipPosition.Top,
             TooltipTextPaint = new SolidColorPaint(ChartPalette.TooltipText),
             TooltipBackgroundPaint = new SolidColorPaint(ChartPalette.TooltipBackground),
-            TooltipTextSize = 12,
+            TooltipTextSize = 13,
+            Tooltip = new ChartTooltip(),
+            FindingStrategy = FindingStrategy.CompareOnlyXTakeClosest,
         };
     }
 
-    /// <summary>Luo kaavion hostiin ja palauttaa sen. Palkkikaaviot saavat animaation, viivakaaviot taustaverkon.</summary>
+    /// <summary>Creates a chart on the shared flat surface.</summary>
     public static CartesianChart AttachChart(Border host, bool bars)
     {
         var chart = CreateCartesianChart();
@@ -142,7 +142,7 @@ public static class ChartTheme
             : CreateMutedColumnSeries(name, values);
     }
 
-    public static bool IsDense(int pointCount) => pointCount > ThemeResources.Double("ChartDenseSeriesThreshold", 60);
+    public static bool IsDense(int pointCount) => pointCount > ThemeResources.Double("ChartDenseSeriesThreshold", 14);
 
     public static LineSeries<T> CreateLineSeries<T>(string name, IReadOnlyList<T> values, SKColor color, bool area, int scalesYAt = 0)
     {
@@ -152,11 +152,11 @@ public static class ChartTheme
             Name = name,
             Values = values,
             Stroke = new SolidColorPaint(color) { StrokeThickness = 2 },
-            GeometryStroke = null,
+            GeometryStroke = sparse ? new SolidColorPaint(color) { StrokeThickness = 2 } : null,
             GeometryFill = sparse ? new SolidColorPaint(color) : null,
-            GeometrySize = sparse ? 8 : 0,
+            GeometrySize = sparse ? 6 : 0,
             Fill = area ? CreateAreaFill(color) : null,
-            LineSmoothness = 0.35,
+            LineSmoothness = 0,
             ScalesYAt = scalesYAt,
         };
         series.YToolTipLabelFormatter = point => DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue);
@@ -179,7 +179,7 @@ public static class ChartTheme
             GeometryFill = null,
             GeometrySize = 0,
             Fill = null,
-            LineSmoothness = 0.35,
+            LineSmoothness = 0,
         };
         series.YToolTipLabelFormatter = point => DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue);
         return series;
@@ -188,8 +188,8 @@ public static class ChartTheme
     public static ColumnSeries<T> StyleColumnSeries<T>(ColumnSeries<T> series)
     {
         series.Stroke = null;
-        series.MaxBarWidth = ThemeResources.Double("ChartColumnMaxBarWidth", 36);
-        series.Padding = ThemeResources.Double("ChartColumnPadding", 2);
+        series.MaxBarWidth = ThemeResources.Double("ChartColumnMaxBarWidth", 72);
+        series.Padding = ThemeResources.Double("ChartColumnPadding", 8);
 
         var cornerRadius = ThemeResources.Double("ChartColumnCornerRadius", 4);
         series.Rx = cornerRadius;
@@ -205,8 +205,8 @@ public static class ChartTheme
     public static StackedColumnSeries<T> StyleStackedColumnSeries<T>(StackedColumnSeries<T> series)
     {
         series.Stroke = null;
-        series.MaxBarWidth = ThemeResources.Double("ChartColumnMaxBarWidth", 36);
-        series.Padding = ThemeResources.Double("ChartColumnPadding", 2);
+        series.MaxBarWidth = ThemeResources.Double("ChartColumnMaxBarWidth", 72);
+        series.Padding = ThemeResources.Double("ChartColumnPadding", 8);
 
         var cornerRadius = ThemeResources.Double("ChartColumnCornerRadius", 4);
         series.Rx = cornerRadius;
@@ -232,7 +232,6 @@ public static class ChartTheme
         {
             Children =
             {
-                CreateMeshBackdrop(),
                 chart,
                 CreateEmptyState(),
             },
@@ -255,6 +254,13 @@ public static class ChartTheme
 
     public static Axis StyleXAxis(Axis axis)
     {
+        axis.CrosshairPaint = new SolidColorPaint(ChartPalette.Tertiary.WithAlpha(120))
+        {
+            StrokeThickness = 1,
+            PathEffect = new DashEffect(ComparisonDashPattern),
+        };
+        axis.CrosshairSnapEnabled = true;
+        axis.CrosshairLabelsPaint = null;
         return StyleAxis(axis, showSeparators: false);
     }
 
@@ -269,7 +275,7 @@ public static class ChartTheme
         axis.TextSize = 12;
         axis.LabelsPaint = new SolidColorPaint(ChartPalette.AxisText);
         axis.SeparatorsPaint = showSeparators
-            ? new SolidColorPaint(ChartPalette.GridLine) { StrokeThickness = 1 }
+            ? new SolidColorPaint(ChartPalette.GridLine) { StrokeThickness = 1, PathEffect = new DashEffect(ComparisonDashPattern) }
             : null;
         return axis;
     }
@@ -290,7 +296,7 @@ public static class ChartTheme
             if (!hasNeighbour) isolated++;
         }
 
-        return present <= ThemeResources.Double("ChartSparseMarkerThreshold", 12) || isolated * 2 >= present;
+        return present <= ThemeResources.Double("ChartSparseMarkerThreshold", 3) || isolated * 2 >= present;
     }
 
     /// <summary>Harventaa x-akselin päivämäärälabelit kaavion leveyden mukaan, jotta ne eivät mene päällekkäin.</summary>
@@ -340,89 +346,4 @@ public static class ChartTheme
         };
     }
 
-    private static Viewbox CreateMeshBackdrop()
-    {
-        var lineBrush = ThemeResources.Brush("ChartMeshLineBrush");
-        var pointBrush = ThemeResources.Brush("ChartMeshPointBrush");
-        var canvas = new Canvas
-        {
-            Width = 1000,
-            Height = 320,
-            IsHitTestVisible = false,
-            Opacity = ThemeResources.Double("ChartMeshOpacity", 0.16),
-            VerticalAlignment = VerticalAlignment.Bottom,
-        };
-
-        var rows = new[]
-        {
-            new[] { new Point(0, 245), new Point(130, 214), new Point(275, 236), new Point(430, 198), new Point(590, 224), new Point(760, 184), new Point(1000, 214) },
-            new[] { new Point(0, 275), new Point(135, 246), new Point(280, 268), new Point(440, 232), new Point(600, 258), new Point(765, 218), new Point(1000, 250) },
-            new[] { new Point(0, 305), new Point(140, 284), new Point(290, 302), new Point(455, 270), new Point(620, 292), new Point(780, 260), new Point(1000, 288) },
-        };
-
-        foreach (var row in rows)
-        {
-            canvas.Children.Add(new Polyline
-            {
-                Points = ToPointCollection(row),
-                Stroke = lineBrush,
-                StrokeThickness = 1,
-            });
-        }
-
-        for (var rowIndex = 0; rowIndex < rows.Length - 1; rowIndex++)
-        {
-            for (var pointIndex = 0; pointIndex < rows[rowIndex].Length; pointIndex++)
-            {
-                canvas.Children.Add(new Polyline
-                {
-                    Points = ToPointCollection(new[] { rows[rowIndex][pointIndex], rows[rowIndex + 1][pointIndex] }),
-                    Stroke = lineBrush,
-                    StrokeThickness = 1,
-                });
-
-                if (pointIndex < rows[rowIndex].Length - 1)
-                {
-                    canvas.Children.Add(new Polyline
-                    {
-                        Points = ToPointCollection(new[] { rows[rowIndex][pointIndex], rows[rowIndex + 1][pointIndex + 1] }),
-                        Stroke = lineBrush,
-                        StrokeThickness = 0.8,
-                    });
-                }
-            }
-        }
-
-        foreach (var point in rows.SelectMany(row => row))
-        {
-            var dot = new Ellipse
-            {
-                Width = 3,
-                Height = 3,
-                Fill = pointBrush,
-            };
-            Canvas.SetLeft(dot, point.X - 1.5);
-            Canvas.SetTop(dot, point.Y - 1.5);
-            canvas.Children.Add(dot);
-        }
-
-        return new Viewbox
-        {
-            Stretch = Stretch.Fill,
-            Child = canvas,
-            IsHitTestVisible = false,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-    }
-
-    private static PointCollection ToPointCollection(IEnumerable<Point> points)
-    {
-        var collection = new PointCollection();
-        foreach (var point in points)
-        {
-            collection.Add(point);
-        }
-        return collection;
-    }
 }

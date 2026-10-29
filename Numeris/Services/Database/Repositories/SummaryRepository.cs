@@ -32,22 +32,22 @@ public sealed class SummaryRepository
             var searchConsoleWhere = SummaryDomainWhereClause(domainOrAll, "site_url");
 
             var visitors = connection.QuerySingle<(long Total, int Days, string? LatestDate)>(
-                $"""
+                """
                 SELECT COALESCE(SUM(unique_visitors), 0) AS Total,
                        COUNT(DISTINCT date) AS Days, MAX(date) AS LatestDate
                 FROM cloudflare_traffic
                 WHERE date >= @a AND date <= @b
-                  {cloudflareWhere}
+                  AND (@all = 1 OR domain = @domain)
                 """,
-                ToParameters(("@a", startStr), ("@b", endStr), ("@domain", summaryDomain)));
+                ToParameters(("@a", startStr), ("@b", endStr), ("@domain", summaryDomain), ("@all", IsAll(domainOrAll))));
             var visitorsPrev = connection.QuerySingle<(long Total, int Days)>(
-                $"""
+                """
                 SELECT COALESCE(SUM(unique_visitors), 0) AS Total, COUNT(DISTINCT date) AS Days
                 FROM cloudflare_traffic
                 WHERE date >= @a AND date < @b
-                  {cloudflareWhere}
+                  AND (@all = 1 OR domain = @domain)
                 """,
-                ToParameters(("@a", prevStartStr), ("@b", startStr), ("@domain", summaryDomain)));
+                ToParameters(("@a", prevStartStr), ("@b", startStr), ("@domain", summaryDomain), ("@all", IsAll(domainOrAll))));
 
             var clicksSql = """
                 SELECT COALESCE(SUM(clicks), 0) AS Total,
@@ -56,15 +56,15 @@ public sealed class SummaryRepository
                 WHERE (kind = 'daily' OR NOT EXISTS (
                     SELECT 1 FROM search_console
                     WHERE kind = 'daily'
-                      {1}
+                      AND (@all = 1 OR site_url = @domain)
                 ))
-                  AND date >= $a AND date {0} $b
-                  {1}
+                  AND date >= $a AND (date < $b OR (@includeEnd = 1 AND date = $b))
+                  AND (@all = 1 OR site_url = @domain)
                 """;
-            var clicks = connection.QuerySingle<(long Total, int Days, string? LatestDate)>(string.Format(clicksSql, "<=", searchConsoleWhere),
-                ToParameters(("$a", startStr), ("$b", endStr), ("@domain", summaryDomain)));
-            var clicksPrev = connection.QuerySingle<(long Total, int Days, string? LatestDate)>(string.Format(clicksSql, "<", searchConsoleWhere),
-                ToParameters(("$a", prevStartStr), ("$b", startStr), ("@domain", summaryDomain)));
+            var clicks = connection.QuerySingle<(long Total, int Days, string? LatestDate)>(clicksSql,
+                ToParameters(("$a", startStr), ("$b", endStr), ("@domain", summaryDomain), ("@all", IsAll(domainOrAll)), ("@includeEnd", true)));
+            var clicksPrev = connection.QuerySingle<(long Total, int Days, string? LatestDate)>(clicksSql,
+                ToParameters(("$a", prevStartStr), ("$b", startStr), ("@domain", summaryDomain), ("@all", IsAll(domainOrAll)), ("@includeEnd", false)));
             var coverageParameters = ToParameters(("@start", startStr), ("@end", endStr), ("@prevStart", prevStartStr),
                 ("@domain", summaryDomain), ("@days", days));
             var visitorsComplete = SitePeriodCoverage.HasCompletePeriods(connection, "cloudflare_traffic", "domain", cloudflareWhere, coverageParameters,
@@ -131,19 +131,19 @@ public sealed class SummaryRepository
         {
             var (startStr, endStr, prevStartStr) = DateWindow(days);
             var filter = BingSiteFilter(domainOrAll);
-            var currentSql = $"""
+            var currentSql = """
                 SELECT COALESCE(SUM(clicks), 0) AS Clicks,
                        COALESCE(SUM(impressions), 0) AS Impressions,
                        COUNT(DISTINCT date) AS Days, MAX(date) AS LatestDate
                 FROM bing_rank_traffic
                 WHERE date >= @start AND date <= @end
-                  {filter.WhereClause}
+                  AND (@all = 1 OR site_url LIKE @siteUrl || '%')
                 """;
-            var previousSql = $"""
+            var previousSql = """
                 SELECT COALESCE(SUM(clicks), 0) AS Clicks, COUNT(DISTINCT date) AS Days
                 FROM bing_rank_traffic
                 WHERE date >= @prevStart AND date < @start
-                  {filter.WhereClause}
+                  AND (@all = 1 OR site_url LIKE @siteUrl || '%')
                 """;
             filter.Parameters.Add("start", startStr);
             filter.Parameters.Add("end", endStr);
@@ -171,7 +171,7 @@ public sealed class SummaryRepository
         return _db.ReadAsync(connection =>
         {
             var filter = CruxTargetFilter(domainOrAll);
-            var sql = $"""
+            var sql = """
                 WITH ranked AS (
                     SELECT metric,
                            p75,
@@ -181,7 +181,7 @@ public sealed class SummaryRepository
                            ) AS rn
                     FROM crux_metric_points
                     WHERE metric IN ('largest_contentful_paint', 'interaction_to_next_paint', 'cumulative_layout_shift')
-                      {filter.WhereClause}
+                      AND (@all = 1 OR target = @origin OR target LIKE @urlPrefix)
                 )
                 SELECT metric AS Metric, p75 AS P75
                 FROM ranked
@@ -214,12 +214,12 @@ public sealed class SummaryRepository
         return _db.ReadAsync(connection =>
         {
             var filter = PageSpeedUrlFilter(domainOrAll);
-            var sql = $"""
+            var sql = """
                 SELECT performance_score AS MobilePerformanceScore,
                        analysis_utc AS AnalysisUtc
                 FROM pagespeed_runs
                 WHERE strategy = 'MOBILE'
-                  {filter.WhereClause}
+                  AND (@all = 1 OR url = @homePageUrl OR url LIKE @urlPrefix)
                 ORDER BY analysis_utc DESC
                 LIMIT 1
                 """;
@@ -271,7 +271,7 @@ public sealed class SummaryRepository
 
     private static (string WhereClause, DynamicParameters Parameters) BingSiteFilter(string domainOrAll)
     {
-        var parameters = new DynamicParameters();
+        var parameters = new DynamicParameters(new { all = IsAll(domainOrAll), siteUrl = (string?)null, origin = (string?)null, homePageUrl = (string?)null, urlPrefix = (string?)null });
         if (string.Equals(domainOrAll, "all", StringComparison.OrdinalIgnoreCase))
         {
             return ("", parameters);
@@ -292,7 +292,7 @@ public sealed class SummaryRepository
 
     private static (string WhereClause, DynamicParameters Parameters) CruxTargetFilter(string domainOrAll)
     {
-        var parameters = new DynamicParameters();
+        var parameters = new DynamicParameters(new { all = IsAll(domainOrAll), siteUrl = (string?)null, origin = (string?)null, homePageUrl = (string?)null, urlPrefix = (string?)null });
         if (IsAll(domainOrAll))
         {
             return ("", parameters);
@@ -306,7 +306,7 @@ public sealed class SummaryRepository
 
     private static (string WhereClause, DynamicParameters Parameters) PageSpeedUrlFilter(string domainOrAll)
     {
-        var parameters = new DynamicParameters();
+        var parameters = new DynamicParameters(new { all = IsAll(domainOrAll), siteUrl = (string?)null, origin = (string?)null, homePageUrl = (string?)null, urlPrefix = (string?)null });
         if (IsAll(domainOrAll))
         {
             return ("", parameters);

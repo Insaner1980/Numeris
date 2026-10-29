@@ -8,6 +8,8 @@ namespace Numeris.Themes;
 /// <summary>Tokens.xaml-resurssien haku koodista. Puuttuva resurssi on ohjelmointivirhe, joten se heittää.</summary>
 public static class ThemeResources
 {
+    public static Style Style(string key) => Application.Current.Resources[key] as Style
+        ?? throw new InvalidOperationException($"Missing style resource '{key}'.");
     public static Brush Brush(string key)
     {
         if (Application.Current?.Resources.TryGetValue(key, out var value) == true && value is Brush brush)
