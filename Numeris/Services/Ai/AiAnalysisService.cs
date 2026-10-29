@@ -86,6 +86,7 @@ public sealed partial class AiAnalysisService : IDisposable
             return new(prior is null ? AiAnalysisState.Ready : AiAnalysisState.Stale,
                 prior is null ? "Ready to analyze selected reports." : "New data is available. Generate an updated analysis.", Snapshot: snapshot);
         }
+        catch (AiEvidenceLimitException ex) { return new(AiAnalysisState.InsufficientData, ex.Message); }
         catch (OperationCanceledException) { return new(AiAnalysisState.Cancelled, "Analysis cancelled."); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
         { return new(AiAnalysisState.Failed, "Report data or AI settings could not be prepared safely."); }
@@ -102,6 +103,7 @@ public sealed partial class AiAnalysisService : IDisposable
             return await run.ExecuteAsync().ConfigureAwait(false);
 
         }
+        catch (AiEvidenceLimitException ex) { return new(AiAnalysisState.InsufficientData, ex.Message); }
         catch (BudgetException) { return new(AiAnalysisState.BudgetBlocked, "The local request or spending limit has been reached. Review AI settings.", Snapshot: run.Snapshot); }
         catch (OperationCanceledException) { return new(AiAnalysisState.Cancelled, "Analysis cancelled. A request already sent may still incur a charge."); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)

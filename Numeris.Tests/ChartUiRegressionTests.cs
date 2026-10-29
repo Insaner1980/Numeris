@@ -31,7 +31,31 @@ internal static class ChartUiRegressionTests
         window.Content = page;
         await Task.Delay(250);
         await page.ViewModel.LoadAsync();
-        Require(page.ViewModel.SearchSeries.All(series => !series.Values!.Cast<object?>().Any()), "Empty search must not fabricate data");
+        Require(page.ViewModel.SearchSeries.All(series => series.Values!.Cast<object?>().All(value => value is null)), "Empty search must not fabricate data");
+
+        var sparseDay = DateTime.Today.AddDays(-3).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await database.WriteAsync(connection => connection.Execute("""
+            INSERT INTO search_console(site_url,date,kind,query,page,clicks,impressions,fetched_at)
+            VALUES('sparse.example',@sparseDay,'daily','','',0,50,@sparseDay);
+            """, new { sparseDay }));
+        shell.SelectedDomain = "sparse.example";
+        foreach (var period in new[] { Period.Last7Days, Period.Last30Days, Period.Last90Days })
+        {
+            shell.SelectedPeriod = period;
+            await page.ViewModel.LoadAsync();
+            var range = period.ToDateRange();
+            var values = ((LineSeries<long?>)page.ViewModel.SearchSeries[0]).Values!.ToArray();
+            var labels = page.ViewModel.SearchXAxes[0].Labels!;
+            Require(values.Length == range.Days && values[^4] == 0 && values.Count(value => value.HasValue) == 1,
+                "A single observed day must retain the selected range, its measured zero and all missing days");
+            Require(labels[0] == DisplayFormat.ShortDate(range.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+                && labels[^1] == DisplayFormat.ShortDate(range.End.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
+                "Search chart endpoints must match the selected period");
+            Require(page.ViewModel.SearchSeries[1].Values!.Cast<object?>().All(value => value is null), "An absent provider remains entirely unmeasured");
+        }
+        await database.WriteAsync(connection => connection.Execute("DELETE FROM search_console WHERE site_url='sparse.example'"));
+        shell.SelectedDomain = "all";
+        shell.SelectedPeriod = Period.Last30Days;
 
         await database.WriteAsync(connection =>
         {
@@ -80,7 +104,7 @@ internal static class ChartUiRegressionTests
         }
         shell.SelectedDomain = "absent.example";
         await page.ViewModel.LoadAsync();
-        Require(page.ViewModel.SearchSeries.All(series => !series.Values!.Cast<object?>().Any()), "Site selection must filter both providers");
+        Require(page.ViewModel.SearchSeries.All(series => series.Values!.Cast<object?>().All(value => value is null)), "Site selection must filter both providers");
         shell.SelectedDomain = "all";
         shell.SelectedPeriod = Period.Last30Days;
         await page.ViewModel.LoadAsync();

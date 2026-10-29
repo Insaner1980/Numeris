@@ -39,7 +39,7 @@ public sealed partial class OpenAiAnalysisClient : IOpenAiAnalysisClient, IDispo
             service_tier = "default",
             reasoning = new { effort = "none" },
             max_output_tokens = request.Router ? 250 : 2000,
-            text = new { format = new { type = "json_schema", name = request.Router ? "report_route" : "report_analysis", strict = true, schema = AiPrompt.Schema(request.Router) } }
+            text = new { format = new { type = "json_schema", name = request.Router ? "report_route" : "report_analysis", strict = true, schema = AiPrompt.Schema(request.Router, forProvider: true) } }
         });
         if (bytes.Length > (request.Router ? 4096 : 48 * 1024)) throw new ArgumentException("Choose a narrower report selection.");
         return bytes;

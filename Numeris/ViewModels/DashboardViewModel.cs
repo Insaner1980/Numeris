@@ -205,7 +205,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             VisitorsChangePct = summary.VisitorsChangePct;
             VisitorsDetail = DataDetail("Cloudflare", summary.VisitorsDays, range.Days, summary.VisitorsLatestDate);
             BuildTrafficChart(await trafficTask, await previousTrafficTask, range.Days);
-            BuildSearchChart(await googleTrafficTask, await bingTrafficTask);
+            BuildSearchChart(await googleTrafficTask, await bingTrafficTask, _shell.SelectedPeriod == Period.All ? null : range);
 
             var hasSearch = summary.ClicksDays > 0 || bingSummary.Days > 0;
             SearchClicksTotal = hasSearch ? DisplayFormat.Number(summary.ClicksTotal + bingSummary.Clicks) : DisplayFormat.Missing;
@@ -427,9 +427,11 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         TrafficYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
     }
 
-    private void BuildSearchChart(List<SearchDay> google, List<BingTrafficDay> bing)
+    private void BuildSearchChart(List<SearchDay> google, List<BingTrafficDay> bing, DateRange? range)
     {
-        var dates = DateSeries.ContinuousDates(google.Select(row => row.Date).Concat(bing.Select(row => row.Date)));
+        var dates = range is { } selected
+            ? DateSeries.ContinuousDates([selected.Start.ToString(IsoDate, CultureInfo.InvariantCulture), selected.End.ToString(IsoDate, CultureInfo.InvariantCulture)])
+            : DateSeries.ContinuousDates(google.Select(row => row.Date).Concat(bing.Select(row => row.Date)));
         SearchSeries = new ISeries[]
         {
             ChartTheme.CreateLineSeries("Google", DateSeries.Align(dates, DateSeries.SumByDate(google, row => row.Date, row => row.TotalClicks)), ChartPalette.Accent, area: false),

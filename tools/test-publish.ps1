@@ -14,7 +14,7 @@ $xamlFiles = Get-ChildItem -File -Path @(
 )
 
 foreach ($xaml in $xamlFiles) {
-    $relativePath = [IO.Path]::GetRelativePath($projectDir, $xaml.FullName)
+    $relativePath = $xaml.FullName.Substring($projectDir.TrimEnd('\').Length + 1)
     $compiledPath = [IO.Path]::ChangeExtension($relativePath, '.xbf')
     $publishedFile = Join-Path $PublishDir $compiledPath
     if (-not (Test-Path -LiteralPath $publishedFile -PathType Leaf) -or

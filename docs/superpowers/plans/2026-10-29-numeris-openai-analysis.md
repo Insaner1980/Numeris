@@ -1,6 +1,6 @@
 # Numeris OpenAI Analysis Implementation Plan
 
-> **For agentic workers:** Use `superpowers:executing-plans` to implement this plan task by task after an explicit implementation request. Read the current repository instructions first. Steps use checkboxes for tracking. This document is a specification and handoff, not evidence that any feature has been implemented.
+> **Implementation reference:** The AI workflow is present in the application. Read the current repository instructions and implementation before follow-up work. The checkboxes below retain the original acceptance criteria; they are not a current execution ledger or proof that every release gate has passed.
 
 **Goal:** Add five useful, evidence-backed AI features to Numeris: a portfolio briefing, page analysis, change investigation, a three-action shortlist, and bounded questions about stored reports, presented through a polished native WinUI experience.
 
@@ -12,7 +12,7 @@
 
 **Prepared:** October 29, 2026, Europe/Helsinki.
 
-**Status:** Planning only. The current request authorizes this Markdown document, not application changes or paid API calls.
+**Status:** Implemented in PR #5. The five AI modes, bounded evidence, Responses client, local validation, durable usage controls, settings and native panel are present. Synthetic service and native UI regressions have run; paid model evaluation, real-provider acceptance, Windows text-scaling and Narrator acceptance remain unverified. Live analytics access, API-key retrieval and paid inference require separate explicit authorization.
 
 **Reading guide:** Start with [the five features](#3-experience-specification) and [visual design](#4-visual-design-contract) for the product experience. [Evidence semantics](#5-data-and-evidence-contract), [privacy](#6-privacy-consent-and-credentials), and [API integration](#7-openai-api-and-model-contract) define correctness and operating boundaries. [Implementation tasks](#13-implementation-tasks) and [evaluation](#15-evaluation-dataset-and-quality-gates) are the execution handoff.
 
@@ -1006,10 +1006,10 @@ Run each prompt-injection, missing-data, and causal-overclaim case three times d
 - [ ] No Google Play, local-model runtime, analytics ingestion, unrelated refactor, or dependency upgrade was added.
 - [ ] Existing user work is preserved, temporary processes are stopped, and no unauthorized commit/push/PR occurred.
 
-## 17. Planning completion and handoff
+## 17. Implementation status and remaining acceptance
 
-This document is the only intended repository addition from the planning task. Application implementation, live analytics access, API-key retrieval, paid inference, UI construction, and runtime testing remain future work.
+The application implementation is present in `Numeris/Services/Ai`, `AiEvidenceRepository`, the AI view models, `AiAnalysisPanel`, `AiSettingsDialog` and the Overview entry points. Regression coverage lives in `Numeris.Tests/Ai*`. The October 29 commit preparation ran 279 checks successfully against an isolated source copy, including native UI fixtures; that result does not establish real-provider or semantic model quality.
 
-The plan is deliberately specific about product behavior and presentation while separating verified current implementation from proposed files and interfaces. If the repository changes before execution, recheck the owning code and adjust only the affected integration points. Do not reintroduce the excluded features or treat the older local-model plan as additional scope.
+Remaining acceptance includes separately authorized paid semantic evaluation with independent review, real-provider compatibility, Windows text scaling and Narrator checks. Synthetic component resizing and double-text fixtures do not prove those accessibility cases. Review the outstanding definition-of-done items against actual evidence before release. Recheck the owning code for follow-up changes, and do not reintroduce excluded features or treat the older local-model plan as additional scope.
 
-At implementation completion, report in Finnish what changed, which checks actually ran, where synthetic visual evidence is stored, and any remaining limitation. Keep that report concise and distinguish runtime proof from static inspection.
+For follow-up work, report in Finnish what changed, which checks actually ran, where any synthetic visual evidence is stored, and the remaining limitations. Keep that report concise and distinguish runtime proof from static inspection.

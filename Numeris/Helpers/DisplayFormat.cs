@@ -20,6 +20,7 @@ public static partial class DisplayFormat
         "score" => Number(value.Value * 100),
         "position" => Decimal(value.Value),
         "milliseconds" => Milliseconds(value.Value),
+        "number" when value.Value != 0 && Math.Abs(value.Value) < 0.01 => value.Value.ToString("G", Culture),
         "number" => Number(value.Value, 2),
         _ => Number(value.Value)
     };

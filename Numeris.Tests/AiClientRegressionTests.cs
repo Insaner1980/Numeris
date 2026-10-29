@@ -14,6 +14,16 @@ internal static partial class AiClientRegressionTests
 {
     public static void Run()
     {
+        foreach (var router in new[] { false, true })
+        {
+            using var request = JsonDocument.Parse(OpenAiAnalysisClient.SerializeRequest(new("gpt-6-luna", "{}", router)));
+            var schema = request.RootElement.GetProperty("text").GetProperty("format").GetProperty("schema");
+            AiEvidenceRegressionTests.Require(!schema.GetRawText().Contains("\"maxLength\"", StringComparison.Ordinal),
+                "Strict provider schemas must not include unsupported string-length constraints");
+            if (!router)
+                AiEvidenceRegressionTests.Require(schema.GetProperty("properties").GetProperty("observations").GetProperty("maxItems").GetInt32() == 4,
+                    "Supported provider array bounds remain enforced");
+        }
         var handler = new Handler();
         using var http = new HttpClient(handler);
         var client = new OpenAiAnalysisClient(http);

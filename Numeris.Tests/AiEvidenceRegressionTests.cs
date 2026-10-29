@@ -50,6 +50,11 @@ internal static class AiEvidenceRegressionTests
         Require(!AiAnalysisPolicy.Outbound(single).Contains("example.test", StringComparison.Ordinal), "Site names stay local");
         Require(Numeris.Helpers.DisplayFormat.AiFactValue(0.15, "number") == "0.15"
             && Numeris.Helpers.DisplayFormat.AiFactValue(0.85, "score") == "85", "CLS remains dimensionless while PageSpeed scores use score points");
+        foreach (var small in new[] { 0.004, -0.004, 0.0000004 })
+            Require(double.Parse(Numeris.Helpers.DisplayFormat.AiFactValue(small, "number"), System.Globalization.CultureInfo.InvariantCulture) == small,
+                "Small dimensionless measurements must not round to zero");
+        Require(Numeris.Helpers.DisplayFormat.AiFactValue(0, "number") == "0.00"
+            && Numeris.Helpers.DisplayFormat.AiFactValue(12.345, "number") == "12.35", "Zero and larger dimensionless values retain their formatting");
         Require(Numeris.Helpers.DisplayFormat.AiMetric("cumulative_layout_shift_phone_origin") == "CrUX CLS (Mobile, site context)", "AI evidence uses readable CrUX scope and device labels");
         db.WriteAsync(c => c.Execute("""
             INSERT INTO search_console(site_url,date,kind,query,page,clicks,impressions,position,fetched_at) VALUES
@@ -71,7 +76,33 @@ internal static class AiEvidenceRegressionTests
         ContributorsUseGlobalChanges();
         AttentionKeepsExactEvidence();
         PortfolioAlertUsesWholeScope();
+        PageBingAlertsUseSiteTotals();
         SnapshotDoesNotMixSyncVersions();
+    }
+
+    private static void PageBingAlertsUseSiteTotals()
+    {
+        using var db = Database();
+        db.WriteAsync(c => c.Execute("""
+            INSERT INTO bing_rank_traffic(site_url,date,clicks,impressions,raw_json,fetched_at)
+            VALUES('https://example.test/','2026-10-03',10,100,'{}','2026-10-05');
+            INSERT INTO bing_page_stats(site_url,date,page_url,clicks,impressions,raw_json,fetched_at)
+            VALUES('https://example.test/','2026-10-03','https://example.test/guide/',0,0,'{}','2026-10-05');
+            """)).GetAwaiter().GetResult();
+        var reader = new AiEvidenceRepository(db);
+        var request = Request() with { Feature = AiFeature.Page, Scope = Request().Scope with { PagePath = "/guide/" } };
+        var snapshot = reader.ReadSnapshotAsync(request, new(), default).GetAwaiter().GetResult();
+        Require(snapshot.Candidates.All(c => c.Priority != 130), "A zero-click page must not trigger a site-wide Bing alert when the site has clicks");
+        Require(snapshot.Facts.Single(f => f.Metric == "bing_clicks" && f.PageId is not null).Current == 0,
+            "Site context must preserve the page's measured zero");
+        db.WriteAsync(c => c.Execute("UPDATE bing_rank_traffic SET clicks=0")).GetAwaiter().GetResult();
+        snapshot = reader.ReadSnapshotAsync(request, new(), default).GetAwaiter().GetResult();
+        var alert = snapshot.Candidates.Single(c => c.Priority == 130);
+        Require(alert.EvidenceIds.All(id => snapshot.Facts.Single(f => f.Id == id).PageId is null),
+            "Bing visibility alerts must reference matching site-level impressions and clicks");
+        db.WriteAsync(c => c.Execute("UPDATE bing_rank_traffic SET clicks=NULL")).GetAwaiter().GetResult();
+        Require(reader.ReadSnapshotAsync(request, new(), default).GetAwaiter().GetResult().Candidates.All(c => c.Priority != 130),
+            "Missing site clicks must not fall back to page clicks");
     }
 
     private static void PortfolioAlertUsesWholeScope()
@@ -82,15 +113,22 @@ internal static class AiEvidenceRegressionTests
         {
             foreach (var domain in domains)
             {
-                c.Execute("INSERT INTO cloudflare_traffic(domain,date,unique_visitors,requests,fetched_at) VALUES(@domain,'2026-10-03',20,100,'2026-10-05')", new { domain });
+                for (var day = 1; day <= 4; day++)
+                    c.Execute("INSERT INTO cloudflare_traffic(domain,date,unique_visitors,requests,cached_requests,fetched_at) VALUES(@domain,@date,20,100,@cached,'2026-10-05')",
+                        new { domain, date = $"2026-10-0{day}", cached = day <= 2 ? 90 : 10 });
                 c.Execute("INSERT INTO cloudflare_status_codes(domain,date,status_code,requests) VALUES(@domain,'2026-10-03',500,4)", new { domain });
             }
         }).GetAwaiter().GetResult();
         var snapshot = new AiEvidenceRepository(db).ReadSnapshotAsync(Request() with { Feature = AiFeature.Actions, Scope = Request().Scope with { Domains = domains } }, new(), default).GetAwaiter().GetResult();
         var alert = snapshot.Candidates.Single(c => c.Priority == 5);
         var evidence = snapshot.Facts.Where(f => alert.EvidenceIds.Contains(f.Id)).ToArray();
-        Require(evidence.Single(f => f.Metric == "server_errors").Current == 12 && evidence.Single(f => f.Metric == "requests").Current == 300,
+        Require(evidence.Single(f => f.Metric == "server_errors").Current == 12 && evidence.Single(f => f.Metric == "requests").Current == 600,
             "Portfolio alert evidence contains all selected sites, not a truncated subset of site references");
+        Require(snapshot.Candidates.Any(c => c.Priority == 70) && snapshot.Candidates.All(c => c.Id != "alert_portfolio_70"),
+            "Site cache-efficiency alerts coexist with the aggregate HTTP alert; no aggregate cache window is supplied");
+        Require(snapshot.Facts.Select(f => f.Id).Distinct(StringComparer.Ordinal).Count() == snapshot.Facts.Length
+            && snapshot.Candidates.SelectMany(c => c.EvidenceIds).All(id => snapshot.Facts.Count(f => f.Id == id) == 1),
+            "Simultaneous HTTP and cache alerts have unique evidence identifiers");
     }
 
     private static void PageScopePrecedesLimits()

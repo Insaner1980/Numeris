@@ -13,6 +13,8 @@ using Numeris.Services.Insights;
 
 namespace Numeris.Services.Database.Repositories;
 
+public sealed class AiEvidenceLimitException() : InvalidOperationException("Choose fewer sites to keep mandatory evidence within the analysis limit.");
+
 public sealed class AiEvidenceRepository(SqliteDatabase database)
 {
     private const string CountUnit = "count";
@@ -87,7 +89,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
         private Daily[] cf = [], wa = [], google = [], bing = [];
         private PageRow[] pageRows = [];
         private AiFact visitors = null!, clicks = null!, bingClicks = null!;
-        private AiFact? cache, threats, mobileClicks, mobileImpressions, bingImpressions;
+        private AiFact? cache, threats, mobileClicks, mobileImpressions, bingImpressions, siteBingClicks;
         private int newQueries;
         private (int Active, int Inspected, int Indexed, string? Observed) inspection;
         private Performance[] performance = [];
@@ -120,7 +122,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
             bing = connection.Query<Daily>("SELECT date AS Date, CASE WHEN COUNT(*)=COUNT(clicks) THEN SUM(clicks) END AS Value, CASE WHEN COUNT(*)=COUNT(impressions) THEN SUM(impressions) END AS Impressions, MAX(fetched_at) AS Fetched FROM bing_rank_traffic WHERE (site_url=@Home OR site_url LIKE @Prefix) AND date BETWEEN @Previous AND @End GROUP BY date ORDER BY date", p, transaction).ToArray();
 
             visitors = Add(CloudflareZone, "visitors", cf, Target(CloudflarePage, "traffic", "Cloudflare visitors"));
-            cache = threats = mobileClicks = mobileImpressions = bingImpressions = null;
+            cache = threats = mobileClicks = mobileImpressions = bingImpressions = siteBingClicks = null;
             AddCloudflareDetails();
             AddSearchDeviceDetails();
             pageRows = ReadPages(connection, transaction, p, GoogleSource);
@@ -160,6 +162,8 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
         private void AddSearchDeviceDetails()
         {
             if (bing.Length > 0) bingImpressions = Add("bing_search", "bing_impressions", bing, Target("bing", QueriesTab, "Bing"), selector: row => row.Impressions);
+            if (scope.PagePath is not null && bing.Length > 0)
+                siteBingClicks = Add("bing_search", BingClicks, bing, Target("bing", QueriesTab, "Bing"));
             var mobile = connection.Query<Daily>("SELECT date AS Date, SUM(clicks) AS Value, SUM(impressions) AS Impressions FROM search_devices WHERE site_url=@Domain AND LOWER(device)='mobile' AND date BETWEEN @Previous AND @End GROUP BY date ORDER BY date", p, transaction).ToArray();
             if (mobile.Length > 0)
             {
@@ -277,7 +281,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
             var worstPage = measuredPages is not null && measuredPages.Current < measuredPages.Previous
                 ? new SearchPageTrend(measuredPages.Target.Path!, (long)measuredPages.Current.Value, (long)measuredPages.Previous.Value) : null;
             var metrics = new InsightMetrics(Window(visitors), Window(gi), Window(clicks), Window(mobileClicks), Window(mobileImpressions), mobileScore,
-                Window(bingImpressions), Window(bingClicks), Window(cache), Window(threats), new((long)requests, errors.ClientErrors, errors.ServerErrors),
+                Window(bingImpressions), Window(siteBingClicks ?? (scope.PagePath is null ? bingClicks : null)), Window(cache), Window(threats), new((long)requests, errors.ClientErrors, errors.ServerErrors),
                 new(inspection.Active, inspection.Inspected, inspection.Indexed), new(0, 0, 0), null, newQueries, true);
             metrics = metrics with { WorstDecliningPage = worstPage };
             insightInputs.Add(metrics);
@@ -313,7 +317,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
                         && mobileRun is not null && f.Target.Path == SiteIdentity.PagePath(mobileRun.Url) && f.ObservedAtUtc == mobileRun.Observed)],
                     70 => [cache, Find(RequestsMetric)],
                     120 => [Find("new_stored_queries")],
-                    130 => [bingClicks, bingImpressions],
+                    130 => [siteBingClicks ?? bingClicks, bingImpressions],
                     _ => Array.Empty<AiFact?>()
                 };
                 var evidence = required.Where(f => f?.Current.HasValue == true).Select(f => f!.Id).Distinct(StringComparer.Ordinal).ToArray();
@@ -506,7 +510,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
             facts.RemoveAll(f => optionalFacts.Contains(f.Id) && !selectedContributorIds.Contains(f.Id));
             limitations["contributors"] = "Contributors are ranked locally by absolute change within the selected metric. Increases and decreases keep their signs; partial page lists do not establish complete attribution.";
             var mandatory = facts.Where(f => !optionalFacts.Contains(f.Id)).ToArray();
-            if (mandatory.Length > 80) throw new InvalidOperationException("Choose fewer sites to keep mandatory evidence within the analysis limit.");
+            if (mandatory.Length > 80) throw new AiEvidenceLimitException();
             var optional = selectedContributors.SelectMany(g => g).Where(f => optionalFacts.Contains(f.Id)).Take(80 - mandatory.Length).ToArray();
             if (optional.Length < optionalFacts.Count) limitations["fact_bound"] = "Optional page evidence was reduced to fit the request limit. Mandatory coverage was retained.";
             facts = mandatory.Concat(optional).ToList();

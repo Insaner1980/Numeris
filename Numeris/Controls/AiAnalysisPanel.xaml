@@ -41,7 +41,7 @@
                         <ComboBoxItem Tag="attention_first"><TextBlock Text="Investigate first" TextWrapping="Wrap" /></ComboBoxItem>
                         <ComboBoxItem Tag="data_limits"><TextBlock Text="Report limitations" TextWrapping="Wrap" /></ComboBoxItem>
                     </ComboBox>
-                    <TextBox x:Name="QuestionBox" Header="Your question" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="500" MinHeight="96" TextChanged="QuestionText_Changed" KeyDown="Question_KeyDown" AutomationProperties.Name="Question about selected reports" />
+                    <TextBox x:Name="QuestionBox" Header="Your question" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="500" MinHeight="96" TextChanged="QuestionText_Changed" PreviewKeyDown="Question_KeyDown" AutomationProperties.Name="Question about selected reports" />
                     <TextBlock Text="Enter adds a line break. Ctrl+Enter sends. Your question stays within the selected sites and dates." Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
                 </StackPanel>
                 <Expander HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">

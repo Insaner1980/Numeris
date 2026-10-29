@@ -23,6 +23,7 @@ internal static class AiAnalysisRegressionTests
             var second = new AiLocalStore(path);
             ServiceChecks(first);
             ServiceBoundaryChecks(Path.Combine(directory, "boundaries.json"));
+            EvidenceLimitChecks(Path.Combine(directory, "evidence-limit.json"));
             SettingsChecks(Path.Combine(directory, "settings.json"));
             Require(!first.LoadAsync().GetAwaiter().GetResult().Preferences.Enabled, "AI is disabled by default");
             Task.WhenAll(Enumerable.Range(0, 12).Select(i => (i % 2 == 0 ? first : second).UpdateAsync(s => s with
@@ -39,6 +40,28 @@ internal static class AiAnalysisRegressionTests
             catch (InvalidDataException) { }
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    private static void EvidenceLimitChecks(string path)
+    {
+        using var db = AiEvidenceRegressionTests.Database();
+        var domains = Enumerable.Range(0, 20).Select(i => $"site{i}.test").ToArray();
+        db.WriteAsync(c =>
+        {
+            foreach (var domain in domains)
+                c.Execute("INSERT INTO cloudflare_traffic(domain,date,unique_visitors,requests,fetched_at) VALUES(@domain,'2026-10-03',20,100,'2026-10-05')", new { domain });
+        }).GetAwaiter().GetResult();
+        var store = new AiLocalStore(path);
+        store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true))).GetAwaiter().GetResult();
+        var fake = new FakeClient();
+        using var service = new AiAnalysisService(new(db), store, CredentialVaultRegressionTests.CreateVault(), fake, new());
+        var request = AiEvidenceRegressionTests.Request() with { Scope = AiEvidenceRegressionTests.Request().Scope with { Domains = domains } };
+        foreach (var result in new[] { service.PrepareAsync(request, default).GetAwaiter().GetResult(), service.AnalyzeAsync(request, false, default).GetAwaiter().GetResult() })
+            Require(result.State == AiAnalysisState.InsufficientData && result.Message.Contains("Choose fewer sites", StringComparison.Ordinal),
+                "Oversized mandatory evidence must explain how to narrow the selection");
+        Require(fake.Calls == 0 && store.LoadAsync().GetAwaiter().GetResult().Usage.Length == 0, "Rejected briefing selections must not send or reserve paid requests");
+        Require(service.PrepareAsync(request with { Scope = request.Scope with { Domains = [domains[0]] } }, default).GetAwaiter().GetResult().State == AiAnalysisState.Ready,
+            "Narrowing the selection must recover from the evidence limit");
     }
 
     private static void SettingsChecks(string path)

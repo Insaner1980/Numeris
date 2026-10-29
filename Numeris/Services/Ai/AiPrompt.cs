@@ -37,11 +37,11 @@ public static class AiPrompt
         Return supported only when both scope and intent are supported. Use null for fields that do not apply.
         """;
 
-    private static object String(int max) => new { type = StringType, maxLength = max };
+    private static object String(int max, bool forProvider) => forProvider ? new { type = StringType } : new { type = StringType, maxLength = max };
     private static object Array(object items, int max, int min = 0) => new { type = "array", items, minItems = min, maxItems = max };
     private static object Object(Dictionary<string, object> properties) => new { type = "object", properties, required = properties.Keys.ToArray(), additionalProperties = false };
-    private static object References() => Array(String(80), 4, 1);
-    public static JsonElement Schema(bool router)
+    private static object References(bool forProvider) => Array(String(80, forProvider), 4, 1);
+    public static JsonElement Schema(bool router, bool forProvider = false)
     {
         object schema = router ? Object(new()
         {
@@ -52,12 +52,12 @@ public static class AiPrompt
         }) : Object(new()
         {
             ["schemaVersion"] = new { type = "integer", @enum = SchemaVersions },
-            ["title"] = String(100),
-            ["summary"] = String(600),
-            ["observations"] = Array(Object(new() { ["title"] = String(100), ["explanation"] = String(600), ["evidenceIds"] = References() }), 4),
-            ["hypotheses"] = Array(Object(new() { ["explanation"] = String(500), ["evidenceIds"] = References(), ["verificationStep"] = String(350) }), 3),
-            ["actions"] = Array(Object(new() { ["candidateId"] = new { type = NullableStringTypes, maxLength = 80 }, ["title"] = String(90), ["rationale"] = String(400), ["nextCheck"] = String(350), ["evidenceIds"] = References() }), 3),
-            ["limitationIds"] = Array(String(80), 12)
+            ["title"] = String(100, forProvider),
+            ["summary"] = String(600, forProvider),
+            ["observations"] = Array(Object(new() { ["title"] = String(100, forProvider), ["explanation"] = String(600, forProvider), ["evidenceIds"] = References(forProvider) }), 4),
+            ["hypotheses"] = Array(Object(new() { ["explanation"] = String(500, forProvider), ["evidenceIds"] = References(forProvider), ["verificationStep"] = String(350, forProvider) }), 3),
+            ["actions"] = Array(Object(new() { ["candidateId"] = forProvider ? new { type = NullableStringTypes } : new { type = NullableStringTypes, maxLength = 80 }, ["title"] = String(90, forProvider), ["rationale"] = String(400, forProvider), ["nextCheck"] = String(350, forProvider), ["evidenceIds"] = References(forProvider) }), 3),
+            ["limitationIds"] = Array(String(80, forProvider), 12)
         });
         return JsonSerializer.SerializeToElement(schema);
     }
