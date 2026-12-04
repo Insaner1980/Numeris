@@ -7,7 +7,15 @@ namespace Numeris.Mcp;
 
 public sealed class NumerisReader(string databasePath)
 {
-    /// <summary>Opens an existing schema-11 database without creation, migration, or write access.</summary>
+    private static int ReadSchemaVersion(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "PRAGMA user_version;";
+        return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Opens a supported database without creation, migration, or write access.</summary>
     public SqliteConnection OpenReadOnly()
     {
         if (!File.Exists(databasePath)) throw new FileNotFoundException("Numeris database is missing.");
@@ -26,7 +34,7 @@ public sealed class NumerisReader(string databasePath)
             command.CommandText = "PRAGMA query_only=ON;";
             command.ExecuteNonQuery();
             command.CommandText = "PRAGMA user_version;";
-            if (Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) != 11)
+            if (Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) is not (11 or 12 or 13))
                 throw new InvalidOperationException("Unsupported schema.");
             connection.CreateFunction<string?, string?>("numeris_domain", Domain, isDeterministic: true);
             connection.CreateFunction<string?, string?>("numeris_page", Page, isDeterministic: true);
@@ -68,7 +76,7 @@ public sealed class NumerisReader(string databasePath)
         command.Parameters.AddWithValue("@offset", offset);
         var rows = Rows(command);
         var hasMore = rows.Count > limit;
-        return new { source = "Numeris SQLite", schemaVersion = 11, sites = rows.Take(limit),
+        return new { source = "Numeris SQLite", schemaVersion = ReadSchemaVersion(connection, transaction), sites = rows.Take(limit),
             nextOffset = hasMore ? (int?)(offset + limit) : null,
             notes = "Sites found in stored analytics or non-secret registration tables, not a list of connected accounts. No connection settings were read." };
     }
@@ -135,7 +143,7 @@ public sealed class NumerisReader(string databasePath)
         var hasMore = rows.Count > limit;
         return new
         {
-            source = definition.Table, report = report.ToString(), schemaVersion = 11,
+            source = definition.Table, report = report.ToString(), schemaVersion = ReadSchemaVersion(connection, transaction),
             domain = normalizedDomain, startDate, endDate, page = normalizedPage,
             requestedDays = end.DayNumber - start.DayNumber + 1,
             coverage, dailyCoverage, rows = rows.Take(limit),

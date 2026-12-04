@@ -183,7 +183,7 @@ public sealed partial class PageDetailViewModel : ObservableObject, IDisposable
 
         var current = data.PageViews.Concat(data.GoogleClicks).Where(row => string.CompareOrdinal(row.Date, start) >= 0).ToList();
         var dates = DateSeries.ContinuousDates(current.Select(row => row.Date));
-        IReadOnlyDictionary<string, long> ByDate(IEnumerable<DatedValue> rows) => rows.ToDictionary(row => row.Date, row => row.Value);
+        static IReadOnlyDictionary<string, long> ByDate(IEnumerable<DatedValue> rows) => rows.ToDictionary(row => row.Date, row => row.Value);
         TrafficSeries = new ISeries[]
         {
             ChartTheme.CreateLineSeries("Page views", DateSeries.Align(dates, ByDate(data.PageViews)), ChartPalette.Accent, area: true),

@@ -75,12 +75,7 @@ public sealed partial class DeltaBadge : UserControl
         _ => "NeutralDeltaBrush",
     });
 
-    public Brush DeltaBackground => ThemeResources.Brush(Tone switch
-    {
-        > 0 => "SuccessSubtleBrush",
-        < 0 => "DangerSubtleBrush",
-        _ => "NeutralSubtleBrush",
-    });
+    public Brush DeltaBackground => ThemeResources.Brush(Tone < 0 ? "DangerSubtleBrush" : "NeutralSubtleBrush");
 
     // +1 = hyvä suunta, -1 = huono suunta, 0 = neutraali. Invert kääntää esim. sijoituksen, jossa pienempi on parempi.
     private int Tone => Value switch

@@ -3,18 +3,25 @@ using System.Linq;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
 using Numeris.Models;
 using Numeris.Themes;
+using Windows.UI.ViewManagement;
 
 namespace Numeris.Controls;
 
 public sealed partial class PeriodSelector : UserControl
 {
+    private static readonly UISettings UiSettings = new();
+    private Storyboard? _selectionMotion;
+
     public PeriodSelector()
     {
         InitializeComponent();
         ApplyLabels();
         UpdateSelectionVisuals();
+        IsEnabledChanged += (_, _) => SelectionHighlight.Opacity = IsEnabled ? 1 : 0.46;
+        Unloaded += (_, _) => _selectionMotion?.Stop();
     }
 
     public event EventHandler? SelectionChanged;
@@ -61,16 +68,34 @@ public sealed partial class PeriodSelector : UserControl
 
     private void UpdateSelectionVisuals()
     {
+        var oldColumn = Grid.GetColumn(SelectionHighlight);
+        var newColumn = Grid.GetColumn(ButtonFor(SelectedPeriod));
+        Grid.SetColumn(SelectionHighlight, newColumn);
+
         foreach (var period in PeriodOptions.All.Select(option => option.Value))
         {
             var button = ButtonFor(period);
             var selected = period == SelectedPeriod;
             AutomationProperties.SetName(button, period.DisplayLabel() + (selected ? ", selected" : ""));
             AutomationProperties.SetItemStatus(button, selected ? "Selected" : "Not selected");
-            button.Background = ThemeResources.Brush(selected ? "PeriodSelectorSelectedBrush" : "TransparentLayerBrush");
             button.Foreground = ThemeResources.Brush(selected ? "PeriodSelectorSelectedForegroundBrush" : "NumerisTextTertiaryBrush");
-            button.BorderBrush = ThemeResources.Brush(selected ? "PeriodSelectorSelectedBorderBrush" : "TransparentLayerBrush");
         }
+
+        _selectionMotion?.Stop();
+        if (oldColumn == newColumn || !IsLoaded || !UiSettings.AnimationsEnabled) return;
+
+        var slide = new DoubleAnimation
+        {
+            From = oldColumn < newColumn ? -5 : 5,
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(150),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop,
+        };
+        Storyboard.SetTarget(slide, SelectionOffset);
+        Storyboard.SetTargetProperty(slide, "X");
+        _selectionMotion = new Storyboard { Children = { slide } };
+        _selectionMotion.Begin();
     }
 
     private Button ButtonFor(Period period)

@@ -5,11 +5,14 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using Dapper;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Numeris.Services.Database;
 using Numeris.Services.Secrets;
@@ -18,6 +21,7 @@ using Numeris.ViewModels;
 using Numeris.Views;
 using Numeris.Controls;
 using Numeris.Models;
+using Numeris.Models.AppReporting;
 using Numeris.Services.Database.Repositories;
 using Numeris.Services.Api;
 using Numeris.Services.Ai;
@@ -49,7 +53,7 @@ internal static partial class NativeUiRegressionTests
         { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        if (!thread.Join(TimeSpan.FromSeconds(180))) throw new TimeoutException("Isolated WinUI tests did not finish");
+        if (!thread.Join(TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("NUMERIS_CHAT_UI_HOLD") == "1" ? 660 : 180))) throw new TimeoutException("Isolated WinUI tests did not finish");
         if (failure is not null) throw new InvalidOperationException($"Isolated WinUI tests failed: {failure}", failure);
     }
 
@@ -93,6 +97,8 @@ internal static partial class NativeUiRegressionTests
                 }
                 services.AddSingleton(database);
                 services.AddSingleton<AndroidReportExporter>();
+                services.AddSingleton<Numeris.Services.Api.AppReportHttp>();
+                services.AddSingleton<Numeris.Services.Sync.AppReportingClients>();
                 services.AddSingleton(settings);
                 services.AddSingleton(CredentialVaultRegressionTests.CreateVault());
                 services.AddSingleton(new AiLocalStore(Path.Combine(directory, "ai-analysis-state.json")));
@@ -122,16 +128,56 @@ internal static partial class NativeUiRegressionTests
                     Console.WriteLine($"PASS {report} period comparisons require every site's complete coverage");
                 }
                 await CheckPagesAsync(window, provider, _captureDirectory, "empty");
+                await CheckAppsAsync(window, false);
                 await SeedReportsAsync(database);
+                var apps = provider.GetRequiredService<Numeris.Services.Database.Repositories.AppReportingRepository>();
+                var appBinding = await apps.SetBindingAsync(Numeris.Models.AppReporting.AppReportSource.PostHog, new(), false);
+                var appDay = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2).ToString("yyyy-MM-dd");
+                var appWrite = await apps.BeginAsync(appBinding, Numeris.Models.AppReporting.AppReportCatalog.Events, appDay);
+                await apps.StageAsync(appWrite,
+                    [new("native-fixture", "app opened", "{}", appDay, Subject: "synthetic", Version: "1.0.0", Build: "1")], null);
+                await apps.CompleteAsync(appWrite, appDay, appDay);
+                var firebase = await apps.SetBindingAsync(AppReportSource.Firebase, new(), false);
+                var crashReport = "firebase.crashlytics.report.stability";
+                await SeedAppReportAsync(firebase, crashReport, "days:30",
+                    new AppReportRow("rate", "Crash-free sessions", "{}", appDay, Metric: "crashFreeSessionsPercentage", Amount: 0.998m, Denominator: 500));
+                await SeedAppReportAsync(firebase, crashReport, "daily:days:30",
+                    new AppReportRow("rate-day", "Crash-free sessions", "{}", appDay, Metric: "crashFreeSessionsPercentage", Amount: 0.998m, Denominator: 500));
+                await SeedAppReportAsync(firebase, "firebase.crashlytics.report.topIssues", "days:30",
+                    new("issue1", "Editor / Events", """{"group":{"name":"fixture"}}""", appDay, Dimension: "issue", Metric: "eventsCount", Amount: 8),
+                    new("issue-users1", "Editor / Affected users", """{"group":{"name":"fixture"}}""", appDay, Dimension: "issue", Metric: "impactedUsersCount", Amount: 3));
+                var play = await apps.SetBindingAsync(AppReportSource.Play, new(), false);
+                await SeedAppReportAsync(play, AppReportCatalog.StorePerformance, "monthly:fixture",
+                    new("visitors", "Store listing visitors", "{}", appDay, Dimension: "country / FI", Metric: "Store listing visitors", Amount: 24),
+                    new("acquired", "Store listing acquisitions", "{}", appDay, Dimension: "country / FI", Metric: "Store listing acquisitions", Amount: 6),
+                    new("other-breakdown", "Store listing acquisitions", "{}", appDay, Dimension: "traffic_source / search", Metric: "Store listing acquisitions", Amount: 6));
+                await SeedAppReportAsync(play, "play.reviews", "snapshot",
+                    new AppReportRow("rated-review", "Written review", "{}", appDay, Metric: "rating", Amount: 5, Unit: "stars"));
+                var appPeriod = new AppReportPeriod(null, appDay);
+                var storeDay = (await apps.ReadStoreDaysAsync(appPeriod, CancellationToken.None)).Single();
+                Require(storeDay.Visitors == 24 && storeDay.Acquisitions == 6, "Daily store totals use a single breakdown");
+                var rating = (await apps.ReadReviewRatingsAsync(appPeriod, CancellationToken.None)).Single();
+                Require(rating.Stars == 5 && rating.Count == 1, "Review distribution keeps the star count");
                 if (_captureDirectory is not null)
                     await provider.GetRequiredService<AndroidReportExporter>().ExportAsync(
                         Path.Combine(_captureDirectory, "windows-visual.nmrx"), "synthetic fixture pässphrase".ToCharArray());
                 await CheckPagesAsync(window, provider, _captureDirectory, "cached");
+                await CheckAppsAsync(window, true);
+                if (_captureDirectory is not null)
+                    await CaptureRedesignedShellAsync(provider, _captureDirectory);
+                await CheckPeriodMotionAsync(window);
                 CheckControls(window);
                 CheckConverters();
                 await CheckLegacyImportStartupAsync(this, provider, database, directory);
                 await AiUiRegressionTests.RunAsync(window, provider, database, _captureDirectory);
                 window.Content = null;
+
+                async Task SeedAppReportAsync(AppReportBinding binding, string report, string scope, params AppReportRow[] rows)
+                {
+                    var write = await apps.BeginAsync(binding, report, scope);
+                    await apps.StageAsync(write, rows, null);
+                    await apps.CompleteAsync(write, appDay, appDay);
+                }
             }
             catch (Exception ex) { _fail(ex); }
             finally
@@ -141,6 +187,132 @@ internal static partial class NativeUiRegressionTests
                 Directory.Delete(directory, recursive: true);
                 Exit();
             }
+        }
+    }
+
+    private static async Task CheckAppsAsync(Window window, bool cached)
+    {
+        var originalSize = window.AppWindow.Size;
+        var page = new AppsPage();
+        window.Content = page;
+        var active = (KpiCard)page.FindName("ActiveCard");
+        var coverage = (TextBlock)page.FindName("UsageCoverage");
+        for (var attempt = 0; attempt < 30 && string.IsNullOrEmpty(coverage.Text); attempt++) await Task.Delay(50);
+        Require(page.IsLoaded && active.Value == (cached ? "1" : "—") && coverage.Text.Length > 0,
+            $"Apps should show the isolated Overview for cached={cached}. Saw {active.Value}. {coverage.Text} {((InfoBar)page.FindName("OperationStatus")).Message}");
+        var root = (Grid)page.FindName("AppsRoot");
+        var overview = (ScrollViewer)page.FindName("Overview");
+        var period = (PeriodSelector)page.FindName("ReportPeriod");
+        var refresh = (Button)page.FindName("RefreshButton");
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(
+            (int)Math.Ceiling(1300 * page.XamlRoot.RasterizationScale), originalSize.Height));
+        await Task.Delay(100);
+        var widePeriod = period.TransformToVisual(root).TransformPoint(default);
+        var wideRefresh = refresh.TransformToVisual(root).TransformPoint(default);
+        CheckPeriodHeight(period, "Wide Apps");
+        CheckToolbarAlignment(page, period, wide: true);
+        Require(Math.Abs(root.ActualWidth - wideRefresh.X - refresh.ActualWidth - overview.Margin.Right) < 1,
+            "The wide Apps toolbar must align with the right edge of the report content");
+        var tabs = (SelectorBar)page.FindName("AppTabs");
+        var catalog = (ListView)page.FindName("ReportCatalog");
+        var reportPane = (Grid)page.FindName("ReportPane");
+        var title = (TextBlock)page.FindName("ReportTitle");
+        var summary = (ScrollViewer)page.FindName("SourceSummary");
+        var browser = (Grid)page.FindName("Browser");
+        var browse = (Button)page.FindName("BrowseReports");
+        var backToSummary = (Button)page.FindName("BackToSummary");
+        Require(page.FindName("ConfigureSource") is null, "Source configuration belongs in Sources");
+        foreach (var (tab, heading, primary, other) in new[]
+        {
+            (1, "App usage", AppReportCatalog.Events, "posthog.event-definitions"),
+            (2, "App stability", AppReportCatalog.Crashlytics, "firebase.bigquery.sessions"),
+            (3, "Store performance", AppReportCatalog.StorePerformance, "play.installs"),
+        })
+        {
+            tabs.SelectedItem = tabs.Items[tab];
+            await Task.Delay(100);
+            if (tab == 3 && !cached) CheckSelectedTabStates(tabs.Items[tab]);
+            Require(summary.Visibility == Visibility.Visible && browser.Visibility == Visibility.Collapsed
+                && ((TextBlock)page.FindName("SummaryTitle")).Text == heading, "Each source opens its summary first");
+            var status = ((InfoBar)page.FindName("OperationStatus")).Message;
+            if (tab == 1)
+            {
+                Require(((KpiCard)page.FindName("PostHogActive")).Value == (cached ? "1" : "—"), $"PostHog usage: {status}");
+                Require(((HorizontalBars)page.FindName("TopEvents")).Items?.Count() == (cached ? 1 : 0), "Top event aggregates");
+            }
+            if (tab == 2)
+            {
+                Require(((TextBlock)page.FindName("FirebaseRate")).Text == (cached ? "99.80%" : "—"), $"Firebase sessions: {status}");
+                Require(((ItemsControl)page.FindName("IssueRows")).Items.OfType<CrashIssueDisplay>().SingleOrDefault()?.Users
+                    == (cached ? "3" : null), "Crash issues must use the corresponding affected-user metric");
+            }
+            if (tab == 3)
+            {
+                Require(((KpiCard)page.FindName("ConversionRate")).Value == (cached ? "25.0%" : "—"), $"Store conversion: {status}");
+                Require(((TextBlock)page.FindName("RatingAverage")).Text == (cached ? "5.0 / 5" : "—"), $"Review ratings: {status}");
+            }
+            var chartName = tab == 1 ? "PostHogChart" : tab == 2 ? "FirebaseChart" : "AcquisitionChart";
+            var chart = Descendants((Border)page.FindName(chartName)).OfType<LiveChartsCore.SkiaSharpView.WinUI.CartesianChart>().Single();
+            Require(chart.Visibility == (cached ? Visibility.Visible : Visibility.Collapsed), $"{heading} chart visibility: {status}");
+            Invoke(browse);
+            await Task.Delay(100);
+            Require(catalog.SelectionMode == ListViewSelectionMode.Single,
+                "Report choices must be selectable by the user");
+            Require(catalog.SelectedItem is AppReportChoice choice && choice.Report.Key == primary
+                && reportPane.Visibility == Visibility.Visible && title.Text == choice.Report.Title,
+                "Opening a wide report tab must select and show its first report");
+            await SelectReportAsync(other);
+            Invoke(backToSummary);
+            await Task.Delay(100);
+            Require(summary.Visibility == Visibility.Visible && browser.Visibility == Visibility.Collapsed,
+                "Back to summary closes the report browser");
+        }
+        tabs.SelectedItem = tabs.Items[1];
+        await Task.Delay(100);
+        Invoke(browse);
+        await Task.Delay(100);
+        await SelectReportAsync(AppReportCatalog.Events);
+        var reports = (ListView)page.FindName("ReportRows");
+        Require(reports.Items.Count == (cached ? 1 : 0), "The PostHog report browser reads cached data without a connected account");
+        Require(((TextBlock)page.FindName("ReportEmpty")).Visibility == (cached ? Visibility.Collapsed : Visibility.Visible),
+            "The report must clearly distinguish empty and populated results");
+        window.AppWindow.Resize(new Windows.Graphics.SizeInt32(680, originalSize.Height));
+        await Task.Delay(100);
+        var narrowPeriod = period.TransformToVisual(root).TransformPoint(default);
+        var narrowRefresh = refresh.TransformToVisual(root).TransformPoint(default);
+        CheckPeriodHeight(period, "Narrow Apps");
+        CheckToolbarAlignment(page, period, wide: false);
+        Require(Math.Abs(narrowPeriod.X - overview.Margin.Left) < 1 && narrowPeriod.Y > widePeriod.Y,
+            "The narrow Apps period selector must sit below the title at the report's left edge");
+        Require(Math.Abs(root.ActualWidth - narrowRefresh.X - refresh.ActualWidth - overview.Margin.Right) < 1,
+            "The narrow Apps toolbar must keep the refresh button within the report margins");
+        var back = (Button)page.FindName("BackToReports");
+        Require(back.Visibility == Visibility.Visible,
+            "Narrow Apps content provides a return path from a report");
+        ((IInvokeProvider)new ButtonAutomationPeer(back).GetPattern(PatternInterface.Invoke)).Invoke();
+        await Task.Delay(100);
+        Require(reportPane.Visibility == Visibility.Collapsed, "Back to reports must return to the narrow catalog");
+        await SelectReportAsync(AppReportCatalog.Events);
+        window.AppWindow.Resize(originalSize);
+        Console.WriteLine($"PASS Apps native browser ({(cached ? "cached" : "empty")})");
+
+        static void Invoke(Button button)
+            => ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+        async Task SelectReportAsync(string key)
+        {
+            var report = catalog.Items.OfType<AppReportChoice>().Single(choice => choice.Report.Key == key);
+            catalog.ScrollIntoView(report);
+            await Task.Delay(100);
+            var item = (ListViewItem)catalog.ContainerFromItem(report);
+            Require(item is not null, "The report choice must have a native item container");
+            var peer = new ListViewItemDataAutomationPeer(report, new ListViewAutomationPeer(catalog));
+            var selection = peer.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider;
+            Require(selection is not null, "The report choice must expose native selection");
+            selection!.Select();
+            await Task.Delay(100);
+            Require(ReferenceEquals(catalog.SelectedItem, report) && reportPane.Visibility == Visibility.Visible && title.Text == report.Report.Title,
+                "Selecting the native report item must open its details");
         }
     }
 
@@ -187,6 +359,11 @@ internal static partial class NativeUiRegressionTests
                 {
                     var shell = provider.GetRequiredService<ShellViewModel>();
                     var frame = (Frame)root.FindName("ContentFrame");
+                    shell.NavigateTo("apps", "Play");
+                    await Task.Delay(100);
+                    Require(frame.Content is AppsPage appsPage
+                        && ((SelectorBar)appsPage.FindName("AppTabs")).SelectedItem?.Tag as string == "Play",
+                        "The main navigation must open Apps and consume its requested provider tab");
                     shell.NavigateTo("cloudflare", "traffic");
                     await Task.Delay(100);
                     Require(frame.Content is CloudflarePage trafficPage && trafficPage.ViewModel.ActiveTab == "traffic",
@@ -216,6 +393,205 @@ internal static partial class NativeUiRegressionTests
             }
             finally { mainWindow?.Close(); }
         }
+    }
+
+    private static async Task CaptureRedesignedShellAsync(ServiceProvider provider, string directory)
+    {
+        var shell = provider.GetRequiredService<ShellViewModel>();
+        shell.SelectedDomain = "all";
+        shell.SelectedPeriod = Period.Last7Days;
+        var window = provider.GetRequiredService<Numeris.MainWindow>();
+        var connections = provider.GetRequiredService<ConnectionsRepository>();
+        await connections.UpsertCloudflareAsync(new CloudflareConnectionConfig
+        {
+            Domain = "charts.example",
+            ZoneId = "0123456789abcdef0123456789abcdef",
+        }, "connected");
+        await connections.UpdateCloudflareLastSyncAsync("charts.example", DateTime.Now.AddMinutes(-12).ToString("s"));
+        try
+        {
+            window.Activate();
+            window.CompleteStartup();
+            var root = (FrameworkElement)window.Content;
+            var frame = (Frame)root.FindName("ContentFrame");
+            var accessibility = new Windows.UI.ViewManagement.AccessibilitySettings();
+            var textScale = new Windows.UI.ViewManagement.UISettings().TextScaleFactor;
+            Console.WriteLine($"Windows text scale {textScale:P0}, high contrast {accessibility.HighContrast}");
+            foreach (var width in new[] { 1440, 900 })
+            {
+                ResizeCaptureWindow(window, width, 1000);
+                foreach (var (route, tab) in new[]
+                {
+                    ("dashboard", ""), ("search", "indexing"), ("sources", ""),
+                    ("cloudflare", "traffic"), ("bing", ""), ("performance", ""), ("health", ""), ("apps", ""),
+                })
+                {
+                    if (width == 900 && route is not ("dashboard" or "search" or "sources" or "cloudflare")) continue;
+                    shell.NavigateTo(route, tab);
+                    await Task.Delay(150);
+                    var page = (Page)frame.Content;
+                    if (page is DashboardPage overview)
+                        await overview.ViewModel.LoadAsync();
+                    if (page is SearchConsolePage search)
+                    {
+                        await search.ViewModel.LoadAsync();
+                        Require(search.ViewModel.InspectedCountText == "12"
+                            && search.ViewModel.IndexedCountText == "10"
+                            && search.ViewModel.NotIndexedCountText == "2",
+                            "The indexing summary must exclude three uninspected URLs and the removed URL");
+                    }
+                    if (page is SourcesPage sources && width == 1440)
+                    {
+                        var field = (TextBox)sources.FindName("CloudflareDomainField");
+                        var token = (PasswordBox)sources.FindName("CfTokenBox");
+                        Require(Equals(field.Header, "Domain") && Equals(token.Header, "API token"),
+                            "Cloudflare fields must have native labels and mask the token");
+                        var actions = (StackPanel)sources.FindName("CloudflareFormActions");
+                        var save = actions.Children.OfType<Button>().Single(button => Equals(button.Content, "Save"));
+                        var test = actions.Children.OfType<Button>().Single(button => Equals(button.Content, "Test"));
+                        Require(save.UseSystemFocusVisuals && test.UseSystemFocusVisuals,
+                            "Both form actions must use the native keyboard focus rectangle");
+                        foreach (var action in new[] { save, test })
+                        {
+                            Require(action.Focus(FocusState.Keyboard) && action.FocusState == FocusState.Keyboard,
+                                "Both a filled and an outlined action must accept keyboard focus");
+                        }
+                    }
+                    await Task.Delay(420);
+                    if ((page.FindName("PeriodSelector") ?? page.FindName("ReportPeriod")) is PeriodSelector toolbarPeriod)
+                        CheckToolbarAlignment(page, toolbarPeriod, wide: width == 1440);
+                    if (page is SearchConsolePage indexing && width == 900)
+                    {
+                        var panel = (Grid)indexing.FindName("IndexingPanel");
+                        var table = (ListView)indexing.FindName("IndexingUrls");
+                        var tableScroll = Descendants(table).OfType<ScrollViewer>().First();
+                        Require(panel.ActualWidth < 760 && tableScroll.ScrollableWidth > 0,
+                            "The narrow indexing summary must fit the viewport while Coverage remains scrollable in the table");
+                    }
+                    await CaptureAsync(root, directory, $"shell-{route}-{width}");
+                    if (page is DashboardPage dashboard && width == 1440)
+                    {
+                        dashboard.ViewModel.ToggleSite("knittoolsapp.com");
+                        Require(shell.SelectedDomain == "knittoolsapp.com", "Selecting a site must focus the shared report domain");
+                        dashboard.ViewModel.ToggleSite("knittoolsapp.com");
+                        Require(shell.SelectedDomain == "all", "Selecting the same site again must return to all domains");
+                        await dashboard.PageDetail.OpenAsync("knittoolsapp.com", "/");
+                        await Task.Delay(170);
+                        Require(dashboard.PageDetail.IsOpen, "The cached page details must open in the native shell");
+                        await CaptureAsync(root, directory, "shell-page-detail-1440");
+                        var close = (Button)dashboard.FindName("ClosePanelButton");
+                        Require(close.KeyboardAccelerators.Any(key => key.Key == Windows.System.VirtualKey.Escape),
+                            "Escape must be registered on the native detail panel close action");
+                        ((IInvokeProvider)new ButtonAutomationPeer(close).GetPattern(PatternInterface.Invoke)).Invoke();
+                        Require(!dashboard.PageDetail.IsOpen, "The detail panel close action must dismiss it");
+                    }
+
+                }
+                Console.WriteLine($"PASS redesigned shell at {window.AppWindow.Size.Width}px window, {root.ActualWidth:0} DIP content, DPI {root.XamlRoot.RasterizationScale * 96:0}");
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    internal static void ResizeCaptureWindow(Window window, int width, int height)
+    {
+        window.AppWindow.Resize(new(width, height));
+        if (window.AppWindow.Size.Width >= width && window.AppWindow.Size.Height >= height) return;
+
+        // The isolated image fixture can extend off the display without changing its resolution.
+        const uint noMove = 0x0002, noZOrder = 0x0004, noActivate = 0x0010, noSendChanging = 0x0400;
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        if (!SetWindowPos(handle, 0, 0, 0, width, height, noMove | noZOrder | noActivate | noSendChanging))
+            throw new InvalidOperationException("Could not resize the isolated capture window.");
+    }
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    private static void CheckPeriodHeight(PeriodSelector selector, string page)
+    {
+        var surface = (Border)selector.FindName("SelectorSurface");
+        var segments = ((Grid)surface.Child).Children.OfType<Button>();
+        var contentHeight = segments.Max(segment => segment.DesiredSize.Height)
+            + surface.Padding.Top + surface.Padding.Bottom + surface.BorderThickness.Top + surface.BorderThickness.Bottom;
+        var expected = Math.Max(surface.MinHeight, contentHeight);
+        Require(Math.Abs(surface.ActualHeight - expected) < 1,
+            $"{page} period selector must fit its segments, expected {expected:F1} DIP, got {surface.ActualHeight:F1} DIP");
+    }
+
+    private static void CheckToolbarAlignment(Page page, PeriodSelector period, bool wide)
+    {
+        var header = (FrameworkElement)page.FindName("HeaderControls");
+        var surface = (Border)period.FindName("SelectorSurface");
+        var refresh = (Button)page.FindName("RefreshButton");
+        var layout = $"{page.GetType().Name} {(wide ? "wide" : "narrow")} toolbar";
+        var refreshTopLeft = refresh.TransformToVisual(page).TransformPoint(default);
+        Require(refreshTopLeft.X >= 0 && refreshTopLeft.X + refresh.ActualWidth <= page.ActualWidth + 1,
+            $"{layout} refresh {refreshTopLeft.X:F1}–{refreshTopLeft.X + refresh.ActualWidth:F1} must be inside the {page.ActualWidth:F1} DIP page");
+        var periodY = CenterY(surface, header);
+        Require(Math.Abs(periodY - CenterY(refresh, header)) < 1,
+            $"{layout} period center {periodY:F1} and refresh center {CenterY(refresh, header):F1} must align");
+
+        if (page.FindName("DomainCombo") is ComboBox domain)
+        {
+            var domainY = CenterY(domain, header);
+            Require(wide ? Math.Abs(periodY - domainY) < 1 : domainY + domain.ActualHeight / 2 < periodY - surface.ActualHeight / 2,
+                $"{layout} domain center {domainY:F1} must align with the period center {periodY:F1} when wide and sit above it when stacked");
+            Require(Math.Abs(surface.ActualHeight - domain.ActualHeight) < 1, $"{layout} domain and period surfaces must have matching heights");
+        }
+        if (wide && page.FindName("AskAiButton") is Button aiChat)
+            Require(Math.Abs(periodY - CenterY(aiChat, header)) < 1, $"{layout} AI chat button must align with the period selector");
+        Require(Math.Abs(surface.ActualHeight - refresh.ActualHeight) < 1, $"{layout} period and refresh surfaces must have matching heights");
+
+        static double CenterY(FrameworkElement element, FrameworkElement ancestor)
+            => element.TransformToVisual(ancestor).TransformPoint(new(0, element.ActualHeight / 2)).Y;
+    }
+
+    private static void CheckSelectedTabStates(SelectorBarItem item)
+    {
+        Require(item.IsSelected, "Google Play must be selected for the hover regression check");
+        var root = Descendants(item).OfType<Grid>().Single(grid => grid.Name == "PART_ContainerRoot");
+        Require(root.BackgroundTransition?.Duration > TimeSpan.Zero, "Tab background changes must use a WinUI transition");
+        var label = Descendants(root).OfType<TextBlock>().Single(text => text.Name == "PART_TextVisual");
+        var expectedBackground = (SolidColorBrush)Numeris.Themes.ThemeResources.Brush("SelectorBarItemBackgroundSelected");
+        var expectedForeground = (SolidColorBrush)Numeris.Themes.ThemeResources.Brush("SelectorBarItemForegroundSelected");
+        foreach (var state in new[] { "SelectedNormal", "SelectedPointerOver", "SelectedPressed", "SelectedNormal" })
+        {
+            Require(VisualStateManager.GoToState(item, state, true), $"The native tab must expose {state}");
+            Require(root.Background is SolidColorBrush fill && fill.Color == expectedBackground.Color
+                && label.Foreground is SolidColorBrush text && text.Color == expectedForeground.Color,
+                $"{state} must keep the selected tab fill and text colors");
+        }
+        Console.WriteLine("PASS selected tab retains its colors during hover and press");
+    }
+
+    private static async Task CheckPeriodMotionAsync(Window window)
+    {
+        var period = new PeriodSelector();
+        window.Content = period;
+        await Task.Delay(100);
+        Require(period.IsLoaded, "The period motion check needs a loaded toolbar");
+        var highlight = (Border)period.FindName("SelectionHighlight");
+        var storyboardField = typeof(PeriodSelector).GetField("_selectionMotion", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var animate = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+        foreach (var (value, column) in new[] { (Period.Last30Days, 1), (Period.Last90Days, 2), (Period.Last7Days, 0) })
+        {
+            period.SelectedPeriod = value;
+            Require(Grid.GetColumn(highlight) == column, "The highlight must follow the latest period selection immediately");
+            Require((storyboardField.GetValue(period) is Microsoft.UI.Xaml.Media.Animation.Storyboard) == animate,
+                "Motion must follow the Windows animation effects setting");
+        }
+        if (animate)
+        {
+            var storyboard = (Microsoft.UI.Xaml.Media.Animation.Storyboard)storyboardField.GetValue(period)!;
+            Require(storyboard.GetCurrentState() == Microsoft.UI.Xaml.Media.Animation.ClockState.Active,
+                "The most recent selection must start a native animation");
+        }
+        await Task.Delay(210);
+        Require(Grid.GetColumn(highlight) == 0 && Math.Abs(((TranslateTransform)highlight.RenderTransform).X) < 0.1,
+            "Rapid changes must settle on the most recent selection without leaving an offset");
+        Console.WriteLine($"PASS period selection settles after rapid changes, Windows animations enabled: {animate}");
     }
 
     private static async Task CheckPagesAsync(Window window, ServiceProvider provider, string? captureDirectory, string state)
@@ -281,6 +657,21 @@ internal static partial class NativeUiRegressionTests
             }
             if (page.FindName("PeriodSelector") is PeriodSelector period)
             {
+                CheckPeriodHeight(period, type.Name);
+                if (state == "empty")
+                {
+                    var originalSize = window.AppWindow.Size;
+                    foreach (var width in new[] { 1400, 900 })
+                    {
+                        ResizeCaptureWindow(window, (int)Math.Ceiling(width * page.XamlRoot.RasterizationScale), originalSize.Height);
+                        await Task.Delay(100);
+                        CheckToolbarAlignment(page, period, wide: width == 1400);
+                        if (page is CloudflarePage)
+                            await CaptureAsync((FrameworkElement)page.FindName("HeaderControls"), captureDirectory, $"cloudflare-toolbar-{width}");
+                    }
+                    window.AppWindow.Resize(originalSize);
+                    Console.WriteLine($"PASS {type.Name} toolbar alignment at wide and narrow widths");
+                }
                 period.SelectedPeriod = Period.Last30Days;
                 InvokeHandler(page, "PeriodSelector_SelectionChanged", period, EventArgs.Empty);
                 Require(provider.GetRequiredService<ShellViewModel>().SelectedPeriod == Period.Last30Days,
@@ -298,7 +689,8 @@ internal static partial class NativeUiRegressionTests
             await (Task)model.GetType().GetMethod("LoadAsync")!.Invoke(model, null)!;
             if (model is DashboardViewModel dashboard)
             {
-                Require(dashboard.TrafficSeries.Length == 2, "Overview must draw visitors with the previous period for comparison");
+                var comparable = dashboard.TrafficSeries.Count(series => series.IsVisibleAtLegend);
+                Require(comparable == 2, "Overview must expose just the current and previous visitor series");
             }
             if (model is SourcesViewModel sources)
             {
@@ -308,6 +700,8 @@ internal static partial class NativeUiRegressionTests
                     await Task.Delay(100);
                     await CaptureAsync(expander, captureDirectory, state + "-Sources-form-" + Array.IndexOf(Descendants(page).OfType<Expander>().ToArray(), expander));
                 }
+                if (state == "empty")
+                    await CheckFirebaseSetupAsync((SourcesPage)page, provider.GetRequiredService<AppReportingRepository>());
                 await sources.Cloudflare.TestAsync();
                 await sources.WebAnalytics.TestAsync();
                 await sources.WebAnalytics.DiscoverSitesAsync();
@@ -322,6 +716,67 @@ internal static partial class NativeUiRegressionTests
             window.Content = null;
             await Task.Delay(30);
             if (model is IDisposable disposable) disposable.Dispose();
+        }
+    }
+
+    private static async Task CheckFirebaseSetupAsync(SourcesPage page, AppReportingRepository repository)
+    {
+        var defaults = new AppSourceConfiguration(Project: "knittools-43974",
+            AppId: "1:906825433664:android:26da1e83e51496fa5155a5");
+        await CheckFieldsAsync(defaults, checkConnect: true);
+        Require(await repository.GetBindingAsync(AppReportSource.Firebase) is null,
+            "Closing the prefilled dialog must not create a connection");
+
+        var saved = new AppSourceConfiguration(Project: "fixture-previous",
+            AppId: "1:123:android:abc", ClientId: "fixture.apps.googleusercontent.com");
+        await repository.SetBindingAsync(AppReportSource.Firebase, saved, connected: false);
+        await CheckFieldsAsync(saved);
+        Console.WriteLine("PASS Firebase settings prefill KnitTools IDs and preserve saved connection settings");
+
+        async Task CheckFieldsAsync(AppSourceConfiguration expected, bool checkConnect = false)
+        {
+            var setup = (Button)page.FindName("FirebaseSetup");
+            InvokeHandler(page, "MobileSetup_Click", setup, new RoutedEventArgs());
+            ContentDialog? dialog = null;
+            for (var attempt = 0; attempt < 30 && dialog is null; attempt++)
+            {
+                await Task.Delay(50);
+                dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+                    .SelectMany(popup => popup.Child is { } child ? Descendants(child).Prepend(child) : [])
+                    .OfType<ContentDialog>().SingleOrDefault();
+            }
+            Require(dialog is not null, "Firebase setup must open a native dialog");
+            try
+            {
+                var panel = (StackPanel)((ScrollViewer)dialog!.Content).Content;
+                var fields = panel.Children.OfType<TextBox>().ToDictionary(field => (string)field.Header);
+                Require(fields["Firebase project ID"].Text == expected.Project && fields["Firebase Android app ID"].Text == expected.AppId,
+                    "Firebase settings must show the expected project and Android app ID");
+                var clientId = fields["Google OAuth desktop client ID"];
+                Require(clientId.Text == expected.ClientId
+                    && fields["BigQuery job project (optional)"].Text == expected.BillingProject
+                    && fields["BigQuery dataset location (optional)"].Text == expected.DatasetLocation,
+                    "Opening Firebase settings must not fill in missing OAuth or BigQuery values");
+                if (checkConnect)
+                {
+                    clientId.Text = "\u200B123456789-fixture.apps.googleusercontent.com\u200B";
+                    var connect = Descendants(dialog).OfType<Button>().Single(button => Equals(button.Content, "Connect"));
+                    ((IInvokeProvider)new ButtonAutomationPeer(connect).GetPattern(PatternInterface.Invoke)).Invoke();
+                    var status = panel.Children.OfType<TextBlock>().Last();
+                    const string expectedMessage = "Enter the connection key or desktop client secret.";
+                    for (var attempt = 0; attempt < 30 && status.Text != expectedMessage && !setup.IsEnabled; attempt++) await Task.Delay(50);
+                    Require(status.Text == expectedMessage && !setup.IsEnabled,
+                        "Firebase Connect must accept surrounding clipboard marks and show the missing-secret error inside the dialog");
+                    Require(clientId.Text.Contains("123456789-fixture.apps.googleusercontent.com", StringComparison.Ordinal),
+                        "A failed Connect attempt must keep the entered client ID available for correction");
+                }
+            }
+            finally
+            {
+                dialog!.Hide();
+                for (var attempt = 0; attempt < 30 && !setup.IsEnabled; attempt++) await Task.Delay(50);
+            }
+            Require(setup.IsEnabled, "Firebase settings must be available again after closing");
         }
     }
 
@@ -385,6 +840,29 @@ internal static partial class NativeUiRegressionTests
             INSERT INTO sitemap_urls(domain,url,discovered_at,last_seen_at,verdict,coverage_state,last_inspected_at)
             VALUES ('knittoolsapp.com','https://knittoolsapp.com/',@day,@day,'PASS','Indexed',@day);
             """, new { day }));
+        await database.WriteAsync(connection =>
+        {
+            long[] visits = [500, 610, 580, 750, 690, 810, 880];
+            for (var offset = 0; offset < 14; offset++)
+            {
+                var reportDay = DateTime.Today.AddDays(offset - 13).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                var visitors = visits[offset % 7] - (offset < 7 ? 100 : 0);
+                connection.Execute("""
+                    INSERT INTO cloudflare_traffic(domain,date,unique_visitors,pageviews,requests,fetched_at)
+                    VALUES('charts.example',@reportDay,@visitors,@views,@views,@day)
+                    """, new { reportDay, visitors, views = visitors + 220, day });
+            }
+            for (var row = 1; row <= 15; row++)
+            {
+                var url = $"https://knittoolsapp.com/page-{row:00}/";
+                var verdict = row is 4 or 5 ? "FAIL" : row <= 11 || row == 15 ? "PASS" : null;
+                var coverage = verdict == "FAIL" ? "Discovered - currently not indexed" : verdict == "PASS" ? "Indexed" : null;
+                connection.Execute("""
+                    INSERT INTO sitemap_urls(domain,url,discovered_at,last_seen_at,verdict,coverage_state,last_inspected_at,removed_at)
+                    VALUES ('knittoolsapp.com',@url,@day,@day,@verdict,@coverage,@inspected,@removed)
+                    """, new { url, day, verdict, coverage, inspected = verdict is null ? null : day, removed = row == 15 ? day : null });
+            }
+        });
         var performance = new PerformanceRepository(database);
         await performance.UpsertCruxMetricAsync(new CruxMetricPoint
         {

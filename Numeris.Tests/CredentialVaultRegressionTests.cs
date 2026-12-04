@@ -41,13 +41,17 @@ internal static class CredentialVaultRegressionTests
         }
     }
 
-    internal static CredentialVault CreateWritableVault()
+    internal static CredentialVault CreateWritableVault(Action<string, string>? beforeDelete = null)
     {
         var secrets = new Dictionary<(string Resource, string User), string>();
         Func<string, string, string> read = (resource, user) => secrets.TryGetValue((resource, user), out var secret)
             ? secret : throw new COMException("Synthetic missing credential", unchecked((int)0x80070490));
         Action<string, string, string> save = (resource, user, secret) => secrets[(resource, user)] = secret;
-        Action<string, string> delete = (resource, user) => secrets.Remove((resource, user));
+        Action<string, string> delete = (resource, user) =>
+        {
+            beforeDelete?.Invoke(resource, user);
+            secrets.Remove((resource, user));
+        };
         var vault = (CredentialVault)Activator.CreateInstance(typeof(CredentialVault), BindingFlags.Instance | BindingFlags.NonPublic,
             binder: null, args: new object[] { read, save, delete }, culture: null)!;
         Require(typeof(CredentialVault).GetField("_vault", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(vault) is null,

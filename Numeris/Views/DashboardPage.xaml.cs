@@ -169,41 +169,31 @@ public sealed partial class DashboardPage : Page
 
     private void ClosePanelButton_Click(object sender, RoutedEventArgs e) => PageDetail.Close();
 
-    private async Task OpenAnalysisAsync(AiFeature feature, object sender, string? metric = null, string? finding = null)
+    private async Task OpenAnalysisAsync(AiFeature feature, object sender, string? explanation = null, string? pagePath = null)
     {
         _analysisTrigger = sender as Control;
         _analysisPage = feature == AiFeature.Page ? (PageDetail.Domain, PageDetail.Path) : null;
         var range = Shell.SelectedPeriod.ToDateRange();
         var selectedDomains = Shell.SelectedDomain == "all" ? Shell.AvailableDomains.Where(d => d != "all").ToArray() : [Shell.SelectedDomain];
         var domains = _analysisPage.HasValue ? [_analysisPage.Value.Domain] : selectedDomains;
-        var request = new AiRequest(feature, new AiScope(domains, _analysisPage?.Path, range.Start, range.End, range.Start.AddDays(-range.Days), range.Start.AddDays(-1)), metric, finding);
+        var request = new AiRequest(feature, new AiScope(domains, _analysisPage?.Path ?? pagePath, range.Start, range.End, range.Start.AddDays(-range.Days), range.Start.AddDays(-1)));
         PageDetail.Close();
-        await Analysis.OpenAsync(request);
-        AnalysisPanel.FocusPanel();
+        await Analysis.OpenAsync(request, explanation);
+        if (Analysis.IsOpen) AnalysisPanel.FocusPanel();
     }
-    private async void AiBriefing_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Briefing, sender);
+    private async void AskAi_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Question, sender);
     private async void AnalyzePage_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Page, sender);
-    private async void ExplainMetric_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Change, sender, (sender as FrameworkElement)?.Tag as string);
     private async void ExplainFinding_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is InsightCard card) await OpenAnalysisAsync(AiFeature.Change, sender, finding: card.Priority.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if ((sender as FrameworkElement)?.Tag is not InsightCard card) return;
+        var explanation = card.PagePath is null ? "Can you explain this observation? " + card.WhyShown
+            : "Can you explain why Google clicks dropped for the selected page?";
+        await OpenAnalysisAsync(AiFeature.Question, sender, explanation, card.PagePath);
     }
-    private void Analysis_Close(object? sender, EventArgs e) { Analysis.Close(); _analysisTrigger?.Focus(FocusState.Programmatic); }
-    private async void Analysis_Back(object? sender, EventArgs e)
+    private void Analysis_Close(object? sender, EventArgs e)
     {
         Analysis.Close();
-        if (_analysisPage is { } page) await PageDetail.OpenAsync(page.Domain, page.Path);
-        ClosePanelButton.Focus(FocusState.Programmatic);
-    }
-    private async void Analysis_Evidence(object? sender, Numeris.Controls.AiEvidenceEventArgs e)
-    {
-        var fact = e.Fact;
-        if (fact.Target.Path is not null && fact.Target.Page == "dashboard")
-        { Analysis.Close(); await PageDetail.OpenAsync(fact.Target.Domain, fact.Target.Path); return; }
-        var range = Shell.SelectedPeriod.ToDateRange();
-        if (Analysis.Request is { } request && (range.Start != request.Scope.Start || range.End != request.Scope.End))
-        { Analysis.Status = "The source report uses a different available date selection. The captured evidence remains above."; return; }
-        Shell.SelectedDomain = fact.Target.Domain;
-        Shell.NavigateTo(fact.Target.Page, fact.Target.Tab);
+        var target = _analysisPage.HasValue ? AskAiButton : _analysisTrigger ?? AskAiButton;
+        target.Focus(FocusState.Programmatic);
     }
 }

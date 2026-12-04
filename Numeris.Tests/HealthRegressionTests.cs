@@ -196,6 +196,37 @@ internal static class HealthRegressionTests
         Require(!viewModel.CanRefresh && !viewModel.CanRefreshSitemap, "Health actions must stay disabled during another check");
     }
 
+    public static void CountsOnlyActiveInspectedUrls()
+    {
+        var viewModel = (SearchConsoleViewModel)RuntimeHelpers.GetUninitializedObject(typeof(SearchConsoleViewModel));
+        var build = typeof(SearchConsoleViewModel).GetMethod("BuildIndexing", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var urls = new List<SitemapUrl>
+        {
+            new() { Verdict = "PASS", LastInspectedAt = "2026-12-03", CoverageState = "Indexed" },
+            new() { Verdict = "FAIL", LastInspectedAt = "2026-12-03", CoverageState = "Discovered - currently not indexed" },
+            new(),
+            new() { Verdict = "PASS", RemovedAt = "2026-12-03" },
+        };
+        build.Invoke(viewModel, [urls]);
+        Require(viewModel.SitemapUrls.Count == 3 && viewModel.InspectedCountText == "2"
+            && viewModel.IndexedCountText == "1" && viewModel.NotIndexedCountText == "1",
+            "Only active, inspected rows count in the indexing summary");
+        Require(viewModel.SitemapUrls[1].LastInspectedAt == "2026-12-03"
+            && viewModel.SitemapUrls[1].CoverageStatusText == "Discovered - currently not indexed"
+            && viewModel.SitemapUrls[2].IndexingStatusDisplayText == Numeris.Helpers.DisplayFormat.Missing,
+            "The rows must preserve the inspection date, Coverage, and the neutral uninspected state");
+
+        build.Invoke(viewModel, [urls.Take(2).ToList()]);
+        Require(viewModel.InspectedCountText == "2", "A fully inspected sitemap counts all of its rows");
+        build.Invoke(viewModel, [new List<SitemapUrl> { new() }]);
+        Require(viewModel.InspectedCountText == "0" && viewModel.IndexedCountText == "0"
+            && viewModel.NotIndexedCountText == "0" && viewModel.IndexingDetailText.Contains("Not inspected yet"),
+            "A stored sitemap with no inspection must show its own empty state");
+        build.Invoke(viewModel, [new List<SitemapUrl>()]);
+        Require(viewModel.SitemapUrls.Count == 0 && viewModel.IndexingDetailText.Contains("No sitemap data"),
+            "Switching to an empty sitemap must clear the old indexing state");
+    }
+
     public static void IncludesAllSitesInIndexing()
     {
         using var database = CreateDatabase();

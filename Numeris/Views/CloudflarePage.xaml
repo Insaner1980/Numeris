@@ -112,6 +112,7 @@
                                 Grid.Column="1"
                                 Orientation="Horizontal"
                                 HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
                                 Spacing="8">
                         <ComboBox x:Name="DomainCombo"
                                   MinWidth="176"

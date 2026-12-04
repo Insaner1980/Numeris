@@ -53,6 +53,19 @@ internal static class ChartUiRegressionTests
                 "Search chart endpoints must match the selected period");
             Require(page.ViewModel.SearchSeries[1].Values!.Cast<object?>().All(value => value is null), "An absent provider remains entirely unmeasured");
         }
+        var previousDay = DateTime.Today.AddDays(-9).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        await database.WriteAsync(connection => connection.Execute("""
+            INSERT INTO cloudflare_traffic(domain,date,unique_visitors,fetched_at)
+            VALUES('sparse.example',@previousDay,20,@previousDay);
+            """, new { previousDay }));
+        shell.SelectedPeriod = Period.Last7Days;
+        await page.ViewModel.LoadAsync();
+        var sparseComparison = (LineSeries<long?>)page.ViewModel.TrafficSeries[0];
+        Require(sparseComparison.Values!.Count(value => value.HasValue) == 1
+            && sparseComparison.GeometrySize > 0 && sparseComparison.GeometryFill is not null
+            && page.ViewModel.TrafficSeries.Length == 2,
+            "An isolated comparison observation must remain visible and no current-period marker may be fabricated");
+        await database.WriteAsync(connection => connection.Execute("DELETE FROM cloudflare_traffic WHERE domain='sparse.example'"));
         await database.WriteAsync(connection => connection.Execute("DELETE FROM search_console WHERE site_url='sparse.example'"));
         shell.SelectedDomain = "all";
         shell.SelectedPeriod = Period.Last30Days;
@@ -109,15 +122,56 @@ internal static class ChartUiRegressionTests
         shell.SelectedPeriod = Period.Last30Days;
         await page.ViewModel.LoadAsync();
         await Task.Delay(600);
+        Require(ChartPalette.Typeface.FamilyName == "Inter", "Chart text must use the bundled Inter typeface");
+        shell.SelectedPeriod = Period.Last7Days;
+        await page.ViewModel.LoadAsync();
+        var visitorLine = (LineSeries<long?>)page.ViewModel.TrafficSeries[1];
+        var comparison = (LineSeries<long?>)page.ViewModel.TrafficSeries[0];
+        Require(visitorLine.Fill is null && visitorLine.LineSmoothness == 0
+            && ((LiveChartsCore.SkiaSharpView.Painting.SolidColorPaint)comparison.Stroke!).PathEffect
+                is LiveChartsCore.SkiaSharpView.Painting.Effects.DashEffect,
+            "The visitors line must be straight and unfilled and the comparison must be dashed");
+        var marker = (ScatterSeries<LiveChartsCore.Defaults.ObservablePoint>)page.ViewModel.TrafficSeries[2];
+        Require(marker.Values!.Single().X == 6 && !marker.IsHoverable && !marker.IsVisibleAtLegend,
+            "The latest visitor ring must not duplicate the legend or tooltip");
+        await database.WriteAsync(connection => connection.Execute("""
+            UPDATE cloudflare_traffic SET unique_visitors=0 WHERE date=@zeroDay;
+            DELETE FROM cloudflare_traffic WHERE date=@lastDay;
+            """, new
+        {
+            lastDay = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            zeroDay = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        }));
+        await page.ViewModel.LoadAsync();
+        visitorLine = (LineSeries<long?>)page.ViewModel.TrafficSeries[1];
+        marker = (ScatterSeries<LiveChartsCore.Defaults.ObservablePoint>)page.ViewModel.TrafficSeries[2];
+        var visitorValues = visitorLine.Values!.ToArray();
+        var latestMarker = marker.Values!.Single();
+        Require(visitorValues.Length == 7 && visitorValues[5] == 0 && visitorValues[6] is null
+            && latestMarker.X == 5 && latestMarker.Y == 0,
+            "An absent last day must remain empty and the ring must move to the latest measured zero");
+        await database.WriteAsync(connection => connection.Execute("""
+            UPDATE cloudflare_traffic SET unique_visitors=1872 WHERE date=@zeroDay;
+            INSERT INTO cloudflare_traffic(domain,date,unique_visitors,pageviews,requests,fetched_at)
+            VALUES('charts.example',@lastDay,1800,2500,2500,@lastDay);
+            """, new
+        {
+            lastDay = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            zeroDay = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        }));
+        await page.ViewModel.LoadAsync();
         var visitors = (Border)page.FindName("TrafficHeroCard");
         var search = (Border)page.FindName("SearchChartCard");
         foreach (var width in new[] { 1440, 900 })
         {
-            window.AppWindow.Resize(new(width, 1000));
+            NativeUiRegressionTests.ResizeCaptureWindow(window, width, 1000);
             await Task.Delay(200);
             await CaptureCardAsync(visitors, captures, $"visitors-{width}");
             await CaptureCardAsync(search, captures, $"search-{width}");
         }
+        shell.SelectedPeriod = Period.Last30Days;
+        await page.ViewModel.LoadAsync();
+        await Task.Delay(200);
         var searchChart = Chart((Border)page.FindName("SearchChartHost"));
         Require(searchChart.Legend is ChartLegend && searchChart.Tooltip is ChartTooltip && searchChart.FindingStrategy == FindingStrategy.CompareOnlyXTakeClosest,
             "All series at a date must use the shared tooltip");
@@ -134,22 +188,38 @@ internal static class ChartUiRegressionTests
         await trafficPage.ViewModel.LoadAsync();
         await Task.Delay(600);
         var traffic = Chart((Border)trafficPage.FindName("TrafficChartHost"));
-        Require(traffic.Series.First() is ColumnSeries<long?> bars && bars.MaxBarWidth == 72,
+        Require(traffic.Series.First() is ColumnSeries<long?, ChartTheme.TopRoundedColumnGeometry> bars && bars.MaxBarWidth == 72
+            && traffic.Series.Count() == 2 && bars.Values!.Count == 7 && bars.DataLabelsPaint is not null,
             "Short traffic periods must retain roomy matte columns");
+        NativeUiRegressionTests.ResizeCaptureWindow(window, 1440, 1000);
+        await Task.Delay(240);
         await NativeUiRegressionTests.CaptureAsync(trafficPage, captures, "daily-traffic");
         var trafficHost = (FrameworkElement)trafficPage.FindName("TrafficChartHost");
         await CaptureCardAsync((Border)((FrameworkElement)trafficHost.Parent).Parent, captures, "daily-traffic-card");
         shell.SelectedPeriod = Period.Last30Days;
         await trafficPage.ViewModel.LoadAsync();
         Require(traffic.Series.First() is LineSeries<long?>, "Long traffic periods must use a line instead of hairline columns");
+
         var host = new Border { Width = 800, Height = 300 };
-        window.Content = host;
         var empty = ChartTheme.AttachChart(host, bars: false);
+        var trafficUnloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finalChartLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        traffic.Unloaded += (_, _) => trafficUnloaded.TrySetResult();
+        empty.Loaded += (_, _) => finalChartLoaded.TrySetResult();
+        window.Content = host;
+        var layoutTimeout = TimeSpan.FromSeconds(5);
+        await Task.WhenAll(trafficUnloaded.Task, finalChartLoaded.Task).WaitAsync(layoutTimeout);
+
         ChartTheme.ApplyData(empty, [ChartTheme.CreateLineSeries<long?>("Missing", [null, null], ChartPalette.Accent, false)], [], []);
         Require(empty.Visibility == Visibility.Collapsed, "All-null series must show the empty state, not axes");
         ChartTheme.ApplyData(empty, [ChartTheme.CreateLineSeries<long?>("Zero", [0], ChartPalette.Accent, false)], [], []);
         Require(empty.Visibility == Visibility.Visible, "A measured zero must remain a visible chart");
+
+        // Wait for WinUI to unload the chart before the harness closes the window.
+        var finalChartUnloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        empty.Unloaded += (_, _) => finalChartUnloaded.TrySetResult();
         window.Content = null;
+        await finalChartUnloaded.Task.WaitAsync(layoutTimeout);
         Console.WriteLine("PASS charts: four period buttons, provider alignment, gaps, zero, scope, native layout and tooltip");
     }
 

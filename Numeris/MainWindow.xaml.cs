@@ -8,6 +8,7 @@ using Numeris.Themes;
 using Numeris.ViewModels;
 using Numeris.Views;
 using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace Numeris;
 
@@ -20,6 +21,7 @@ public sealed partial class MainWindow : Window
     private static readonly Dictionary<string, Type> Routes = new()
     {
         ["dashboard"] = typeof(DashboardPage),
+        ["apps"] = typeof(AppsPage),
         ["cloudflare"] = typeof(CloudflarePage),
         ["search"] = typeof(SearchConsolePage),
         ["bing"] = typeof(BingPage),
@@ -59,6 +61,8 @@ public sealed partial class MainWindow : Window
     private void ConfigureTitleBarColors()
     {
         if (!AppWindowTitleBar.IsCustomizationSupported()) return;
+
+        if (new AccessibilitySettings().HighContrast) return;
 
         var titleBar = AppWindow.TitleBar;
         titleBar.BackgroundColor = Transparent;

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 using Numeris.Services.Api;
@@ -58,7 +59,7 @@ public sealed class GoogleOAuthClient
         return await ParseTokenResponseAsync(response).ConfigureAwait(false);
     }
 
-    public async Task<string> RefreshAccessTokenAsync(string clientId, string clientSecret, string refreshToken)
+    public async Task<string> RefreshAccessTokenAsync(string clientId, string clientSecret, string refreshToken, CancellationToken ct = default)
     {
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -67,7 +68,7 @@ public sealed class GoogleOAuthClient
             ["refresh_token"] = refreshToken,
             ["grant_type"] = "refresh_token",
         });
-        using var response = await _http.PostAsync(TokenEndpoint, form).ConfigureAwait(false);
+        using var response = await _http.PostAsync(TokenEndpoint, form, ct).ConfigureAwait(false);
         var tokens = await ParseTokenResponseAsync(response).ConfigureAwait(false);
         return tokens.AccessToken;
     }

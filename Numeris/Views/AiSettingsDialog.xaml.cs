@@ -22,6 +22,7 @@ public sealed partial class AiSettingsDialog : ContentDialog
             var state = await _viewModel.LoadAsync(); var p = state.Preferences;
             EnableToggle.IsOn = p.Enabled; ModelCombo.SelectedIndex = p.Model == "gpt-6-luna" ? 0 : 1;
             QueryToggle.IsOn = p.Policy.QueryText; AuditToggle.IsOn = p.Policy.AuditText; ConsentBox.IsChecked = p.Policy.ShareAggregates;
+            ChatConsentBox.IsChecked = p.Policy.AllowsChat;
             DailyBox.Value = p.DailyLimit; MonthlyBox.Value = (double)p.MonthlyUsdLimit; KeepToggle.IsOn = p.KeepResults;
             UsageText.Text = AiSettingsViewModel.UsageText(state); _loading = false;
         });
@@ -34,7 +35,9 @@ public sealed partial class AiSettingsDialog : ContentDialog
         if (EnableToggle.IsOn && ConsentBox.IsChecked != true)
             throw new ArgumentException("Enabling AI analysis requires an informed sharing choice.");
         return new(EnableToggle.IsOn, ModelCombo.SelectedIndex == 1 ? "gpt-6.1-terra" : "gpt-6-luna",
-            new(1, ConsentBox.IsChecked == true, QueryToggle.IsOn, AuditToggle.IsOn), (int)DailyBox.Value, (decimal)MonthlyBox.Value, KeepToggle.IsOn);
+            new(1, ConsentBox.IsChecked == true, QueryToggle.IsOn, AuditToggle.IsOn,
+                ChatConsentBox.IsChecked == true && ConsentBox.IsChecked == true ? AiPrivacyPolicy.CurrentChatConsentVersion : 0),
+            (int)DailyBox.Value, (decimal)MonthlyBox.Value, KeepToggle.IsOn);
     }
     private async Task<bool> RunAsync(Func<Task> action)
     {

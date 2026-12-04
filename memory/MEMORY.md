@@ -1,5 +1,7 @@
 # Numeris-muisti
 
+- Androidin KnitTools-raportointi käyttää Windowsin raporttiavaimia sekä Androidin omia yhteyksiä ja Room-välimuistia. Androidin v1-verkkoraporttituonti säilyttää mobiilidatan. Sovellusraporttien siirrolle tarvitaan erikseen versioitu paketti.
+
 ## Nykyinen tausta (2026-10-09)
 
 Shell kayttaa MicaBackdropia ja yhta mattaa AppBackgroundBrush-taustaa (AppBackgroundColor #111114). AppBackdrop.webp-lataus, bitmap-kerros, scrim, AppBackdropOpacity ja AppBackdropScrimColor on poistettu. Alla olevat bitmap-taustaa kuvaavat merkinnat ovat historiallisia ja tama nykytilan merkinta korvaa ne. Nakyma- ja taustatokeneiden yksi totuus on Numeris/Themes/Tokens.xaml.

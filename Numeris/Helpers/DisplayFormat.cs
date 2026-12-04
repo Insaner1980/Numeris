@@ -13,6 +13,9 @@ public static partial class DisplayFormat
     private const string DateWithYearFormat = "MMM d, yyyy";
     public const string Missing = "—";
     public static string Usd(decimal value) => "USD " + value.ToString("0.00", Culture);
+    public static string AppReportAmount(decimal? amount, string? unit) => amount is not { } value ? Missing
+        : unit == "ratio" ? value.ToString("P2", Culture)
+        : $"{value.ToString("#,0.############################", Culture)} {unit}".TrimEnd();
     public static string AiDates(DateOnly start, DateOnly end) => start.ToString(DateWithYearFormat, Culture) + " – " + end.ToString(DateWithYearFormat, Culture);
     public static string AiFactValue(double? value, string unit) => value is null ? Missing : unit switch
     {

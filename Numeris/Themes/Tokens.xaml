@@ -5,6 +5,104 @@
     xmlns:converters="using:Numeris.Converters"
     xmlns:controls="using:Numeris.Controls">
 
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ControlSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ControlSurfaceHoverBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ControlSurfacePressedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ContentDialogBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="TextControlBackground" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="NumerisTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NumerisTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NumerisTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NumerisCardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NumerisDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="InputBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="TextControlBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ComboBoxBorderBrushPressed" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NumerisTextDisabledBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="PeriodSelectorSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NumerisAccentHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NumerisAccentPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="SelectorBarItemBackgroundSelected" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentButtonBackground" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="PeriodSelectorSelectedForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NumerisAccentForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="SelectorBarItemForegroundSelected" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelected" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="NavigationViewItemForegroundSelectedPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="DangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="WarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="InfoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="PositiveDeltaBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NegativeDeltaBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="NeutralDeltaBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="NavigationViewItemBackgroundSelectedBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="NavigationViewItemBackgroundSelectedPointerOverBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="NavigationViewItemBackgroundSelectedPressedBrush" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="{StaticResource CardSurfaceColor}" />
+            <SolidColorBrush x:Key="NumerisCardBorderBrush" Color="{StaticResource NumerisCardBorderColor}" />
+            <SolidColorBrush x:Key="NumerisDividerBrush" Color="{StaticResource NumerisDividerColor}" />
+            <SolidColorBrush x:Key="ControlSurfaceBrush" Color="{StaticResource ControlSurfaceColor}" />
+            <SolidColorBrush x:Key="ControlSurfaceHoverBrush" Color="{StaticResource ControlSurfaceHoverColor}" />
+            <SolidColorBrush x:Key="ControlSurfacePressedBrush" Color="{StaticResource ControlSurfacePressedColor}" />
+            <SolidColorBrush x:Key="InputBorderBrush" Color="#88837B" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="TextControlBackground" ResourceKey="ControlSurfaceBrush" />
+            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
+            <StaticResource x:Key="TextControlBorderBrush" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="SelectorBarItemForegroundSelected" ResourceKey="NumerisAccentForegroundBrush" />
+            <StaticResource x:Key="SelectorBarItemBackgroundSelected" ResourceKey="NumerisTextPrimaryBrush" />
+            <SolidColorBrush x:Key="NumerisTextPrimaryBrush" Color="{StaticResource NumerisTextPrimaryColor}" />
+            <SolidColorBrush x:Key="NumerisTextSecondaryBrush" Color="{StaticResource NumerisTextSecondaryColor}" />
+            <SolidColorBrush x:Key="NumerisTextTertiaryBrush" Color="{StaticResource NumerisTextTertiaryColor}" />
+            <SolidColorBrush x:Key="NumerisTextDisabledBrush" Color="{StaticResource NumerisTextDisabledColor}" />
+            <SolidColorBrush x:Key="NumerisAccentHoverBrush" Color="{StaticResource NumerisAccentHoverColor}" />
+            <SolidColorBrush x:Key="NumerisAccentPressedBrush" Color="{StaticResource NumerisAccentPressedColor}" />
+            <SolidColorBrush x:Key="NumerisAccentForegroundBrush" Color="{StaticResource NumerisAccentForegroundColor}" />
+            <StaticResource x:Key="PeriodSelectorSelectedBrush" ResourceKey="NumerisTextPrimaryBrush" />
+            <StaticResource x:Key="PeriodSelectorSelectedForegroundBrush" ResourceKey="NumerisAccentForegroundBrush" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
+            <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
+            <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+            <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
+            <SolidColorBrush x:Key="PositiveDeltaBrush" Color="{StaticResource PositiveDeltaColor}" />
+            <SolidColorBrush x:Key="NegativeDeltaBrush" Color="{StaticResource NegativeDeltaColor}" />
+            <SolidColorBrush x:Key="NeutralDeltaBrush" Color="{StaticResource NeutralDeltaColor}" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="CardSurfaceBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="CardSurfaceBrush" />
+            <StaticResource x:Key="AccentButtonBackground" ResourceKey="NumerisTextPrimaryBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="NumerisAccentHoverBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="NumerisAccentPressedBrush" />
+            <StaticResource x:Key="AccentButtonForeground" ResourceKey="NumerisAccentForegroundBrush" />
+            <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="NumerisAccentForegroundBrush" />
+            <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="NumerisAccentForegroundBrush" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
     <!-- Spacing: 8 pt grid (4 / 8 / 12 / 16 / 24 / 32 / 48) -->
     <x:Double x:Key="Space1">4</x:Double>
     <x:Double x:Key="Space2">8</x:Double>
@@ -28,14 +126,14 @@
     <Thickness x:Key="PageScrollContentPadding">32,0,32,32</Thickness>
     <Thickness x:Key="PageContentMargin">32,0,32,32</Thickness>
     <x:Double x:Key="PageContentMaxWidth">1600</x:Double>
-    <x:Double x:Key="SourcesContentMaxWidth">1120</x:Double>
-    <x:Double x:Key="PageSectionSpacing">16</x:Double>
+    <x:Double x:Key="SourcesContentMaxWidth">1600</x:Double>
+    <x:Double x:Key="PageSectionSpacing">24</x:Double>
 
     <Thickness x:Key="CardPadding">24,20,24,20</Thickness>
     <Thickness x:Key="ChartCardPadding">24,20,24,16</Thickness>
     <Thickness x:Key="DeltaBadgePadding">6,2,6,2</Thickness>
     <Thickness x:Key="StatusPillPadding">8,2,8,3</Thickness>
-    <Thickness x:Key="PeriodSelectorPadding">3</Thickness>
+    <Thickness x:Key="PeriodSelectorPadding">3,2,3,2</Thickness>
     <Thickness x:Key="PeriodSelectorSegmentPadding">12,0,12,0</Thickness>
     <Thickness x:Key="DataTableHeaderPadding">16,10,16,10</Thickness>
     <Thickness x:Key="DataTableRowPadding">16,0,16,0</Thickness>
@@ -48,7 +146,6 @@
     <x:Double x:Key="SplashFadeMilliseconds">220</x:Double>
 
     <x:Double x:Key="ToolbarControlHeight">40</x:Double>
-    <x:Double x:Key="RefreshButtonSize">40</x:Double>
     <x:Double x:Key="TableRowHeight">44</x:Double>
     <GridLength x:Key="DataTableNumberColumnWidth">104</GridLength>
     <GridLength x:Key="DataTableStatusColumnWidth">132</GridLength>
@@ -77,7 +174,7 @@
     <x:Double x:Key="PeriodSelectorMinWidth">206</x:Double>
     <x:Double x:Key="WideBreakpoint">1180</x:Double>
 
-    <CornerRadius x:Key="CardCornerRadius">10</CornerRadius>
+    <CornerRadius x:Key="CardCornerRadius">14</CornerRadius>
     <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
     <CornerRadius x:Key="DeltaBadgeCornerRadius">6</CornerRadius>
     <CornerRadius x:Key="StatusPillCornerRadius">6</CornerRadius>
@@ -85,22 +182,22 @@
     <CornerRadius x:Key="PeriodSelectorSegmentCornerRadius">6</CornerRadius>
 
     <!-- Typography -->
-    <FontFamily x:Key="NumerisFontFamily">Segoe UI Variable</FontFamily>
-    <FontFamily x:Key="NumerisDisplayFontFamily">Segoe UI Variable Display</FontFamily>
+    <FontFamily x:Key="NumerisFontFamily">ms-appx:///Assets/Fonts/inter.ttf#Inter</FontFamily>
+    <FontFamily x:Key="NumerisDisplayFontFamily">ms-appx:///Assets/Fonts/anton_regular.ttf#Anton</FontFamily>
     <FontFamily x:Key="NumerisMonoFontFamily">Cascadia Mono, Consolas</FontFamily>
 
     <!-- Brand palette: Dark Void / Graphite / Liquid Lava -->
     <Color x:Key="DarkVoidColor">#151419</Color>
     <Color x:Key="GraphiteColor">#222526</Color>
     <Color x:Key="DeepGraphiteColor">#17181D</Color>
-    <Color x:Key="LiquidLavaColor">#F56E0F</Color>
+    <Color x:Key="NumerisLogoColor">#F56E0F</Color>
+    <SolidColorBrush x:Key="NumerisLogoBrush" Color="{StaticResource NumerisLogoColor}" />
     <Color x:Key="WarmCopperColor">#E09145</Color>
     <Color x:Key="WarmPlatinumColor">#FCD9B8</Color>
     <Color x:Key="PetrolColor">#83B8C0</Color>
 
     <!-- Surface elevation: background < card < control -->
-    <Color x:Key="AppBackgroundColor">#111114</Color>
-    <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}" />
+    <Color x:Key="AppBackgroundColor">#151412</Color>
 
     <Color x:Key="TransparentLayerColor">#00000000</Color>
     <Color x:Key="NavigationLayerColor">#00000000</Color>
@@ -112,35 +209,26 @@
     <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="NavigationLayerBrush" />
     <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="NavigationLayerBrush" />
     <StaticResource x:Key="NavigationViewContentBackground" ResourceKey="ContentLayerBrush" />
-    <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="TransparentLayerBrush" />
-    <Thickness x:Key="NavigationViewContentGridBorderThickness">0</Thickness>
+    <StaticResource x:Key="NavigationViewContentGridBorderBrush" ResourceKey="NumerisDividerBrush" />
+    <Thickness x:Key="NavigationViewContentGridBorderThickness">1,0,0,0</Thickness>
     <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
-    <Color x:Key="NavigationViewItemBackgroundPointerOverColor">#0AFFFFFF</Color>
-    <Color x:Key="NavigationViewItemBackgroundSelectedColor">#FF1F2126</Color>
-    <Color x:Key="NavigationViewItemBackgroundSelectedPointerOverColor">#FF24262B</Color>
-    <Color x:Key="NavigationViewItemBackgroundSelectedPressedColor">#FF1F2126</Color>
+    <Color x:Key="NavigationViewItemBackgroundPointerOverColor">#2B2A27</Color>
+    <Color x:Key="NavigationViewItemBackgroundSelectedColor">#302E2A</Color>
+    <Color x:Key="NavigationViewItemBackgroundSelectedPointerOverColor">#3A3834</Color>
+    <Color x:Key="NavigationViewItemBackgroundSelectedPressedColor">#2B2A27</Color>
     <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOverBrush" Color="{StaticResource NavigationViewItemBackgroundPointerOverColor}" />
     <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedBrush" Color="{StaticResource NavigationViewItemBackgroundSelectedColor}" />
     <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOverBrush" Color="{StaticResource NavigationViewItemBackgroundSelectedPointerOverColor}" />
     <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressedBrush" Color="{StaticResource NavigationViewItemBackgroundSelectedPressedColor}" />
     <StaticResource x:Key="NavigationViewItemBackgroundPointerOver" ResourceKey="NavigationViewItemBackgroundPointerOverBrush" />
-    <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="NavigationViewItemBackgroundSelectedBrush" />
-    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="NavigationViewItemBackgroundSelectedPointerOverBrush" />
-    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="NavigationViewItemBackgroundSelectedPressedBrush" />
 
-    <Color x:Key="CardSurfaceColor">#FF1A1B20</Color>
-    <Color x:Key="NumerisCardBorderColor">#14FFFFFF</Color>
-    <Color x:Key="NumerisDividerColor">#0FFFFFFF</Color>
-    <SolidColorBrush x:Key="CardSurfaceBrush" Color="{StaticResource CardSurfaceColor}" />
-    <SolidColorBrush x:Key="NumerisCardBorderBrush" Color="{StaticResource NumerisCardBorderColor}" />
-    <SolidColorBrush x:Key="NumerisDividerBrush" Color="{StaticResource NumerisDividerColor}" />
+    <Color x:Key="CardSurfaceColor">#242321</Color>
+    <Color x:Key="NumerisCardBorderColor">#42403C</Color>
+    <Color x:Key="NumerisDividerColor">#42403C</Color>
 
-    <Color x:Key="ControlSurfaceColor">#FF24262B</Color>
-    <Color x:Key="ControlSurfaceHoverColor">#FF2C2E34</Color>
-    <Color x:Key="ControlSurfacePressedColor">#FF1D1F23</Color>
-    <SolidColorBrush x:Key="ControlSurfaceBrush" Color="{StaticResource ControlSurfaceColor}" />
-    <SolidColorBrush x:Key="ControlSurfaceHoverBrush" Color="{StaticResource ControlSurfaceHoverColor}" />
-    <SolidColorBrush x:Key="ControlSurfacePressedBrush" Color="{StaticResource ControlSurfacePressedColor}" />
+    <Color x:Key="ControlSurfaceColor">#2B2A27</Color>
+    <Color x:Key="ControlSurfaceHoverColor">#3A3834</Color>
+    <Color x:Key="ControlSurfacePressedColor">#302E2A</Color>
     <StaticResource x:Key="MatteButtonSurfaceBrush" ResourceKey="ControlSurfaceBrush" />
     <StaticResource x:Key="MatteButtonHoverBrush" ResourceKey="ControlSurfaceHoverBrush" />
     <StaticResource x:Key="MatteButtonPressedBrush" ResourceKey="ControlSurfacePressedBrush" />
@@ -148,9 +236,6 @@
     <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
     <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ControlSurfacePressedBrush" />
     <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ControlSurfacePressedBrush" />
-    <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="TransparentLayerBrush" />
-    <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="TransparentLayerBrush" />
-    <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="TransparentLayerBrush" />
     <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="TransparentLayerBrush" />
     <StaticResource x:Key="ComboBoxForeground" ResourceKey="NumerisTextPrimaryBrush" />
     <StaticResource x:Key="ComboBoxForegroundPointerOver" ResourceKey="NumerisTextPrimaryBrush" />
@@ -162,10 +247,6 @@
     <StaticResource x:Key="ComboBoxDropDownGlyphForegroundDisabled" ResourceKey="NumerisTextDisabledBrush" />
 
     <!-- Text inputs sit on the control surface without a heavy outline. -->
-    <StaticResource x:Key="TextControlBackground" ResourceKey="ControlSurfaceBrush" />
-    <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
-    <StaticResource x:Key="TextControlBorderBrush" ResourceKey="NumerisCardBorderBrush" />
-    <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="NumerisCardBorderBrush" />
 
     <!-- Expanders read as cards: one surface, hairline outline, no nested fill. -->
     <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardSurfaceBrush" />
@@ -179,11 +260,12 @@
     <StaticResource x:Key="SelectorBarItemForeground" ResourceKey="NumerisTextTertiaryBrush" />
     <StaticResource x:Key="SelectorBarItemForegroundPointerOver" ResourceKey="NumerisTextSecondaryBrush" />
     <StaticResource x:Key="SelectorBarItemForegroundPressed" ResourceKey="NumerisTextSecondaryBrush" />
-    <StaticResource x:Key="SelectorBarItemForegroundSelected" ResourceKey="NumerisTextPrimaryBrush" />
-    <StaticResource x:Key="SelectorBarItemPillFill" ResourceKey="NumerisAccentBrush" />
+    <StaticResource x:Key="SelectorBarItemBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
+    <StaticResource x:Key="SelectorBarItemBackgroundPressed" ResourceKey="ControlSurfacePressedBrush" />
+    <StaticResource x:Key="SelectorBarItemPillFill" ResourceKey="InputBorderBrush" />
 
     <!-- Charts: flat matte bars, quiet grid, three distinct series hues. -->
-    <Color x:Key="ChartGridLineColor">#1AFFFFFF</Color>
+    <Color x:Key="ChartGridLineColor">#504D47</Color>
     <x:Double x:Key="ChartColumnMaxBarWidth">72</x:Double>
     <x:Double x:Key="ChartColumnPadding">8</x:Double>
     <x:Double x:Key="ChartColumnCornerRadius">4</x:Double>
@@ -192,102 +274,89 @@
     <x:Double x:Key="ChartBarAnimationMilliseconds">420</x:Double>
     <x:Double x:Key="ChartDenseSeriesThreshold">14</x:Double>
     <x:Double x:Key="ChartSparseMarkerThreshold">3</x:Double>
-    <x:Double x:Key="ChartXAxisLabelSlotWidth">96</x:Double>
-    <x:Double x:Key="ChartAreaFillAlpha">44</x:Double>
+    <x:Double x:Key="ChartXAxisLabelSlotWidth">68</x:Double>
+    <x:Double x:Key="ChartAreaFillAlpha">28</x:Double>
     <Color x:Key="ChartMutedColor">#A8A39C</Color>
-    <Color x:Key="ChartSecondaryColor">#83B8C0</Color>
-    <Color x:Key="ChartTertiaryColor">#A8A39C</Color>
-    <Color x:Key="ChartBarNeutralColor">#FF77746F</Color>
-    <Color x:Key="ChartBarMutedColor">#FF47494F</Color>
-    <Color x:Key="ChartBarHighlightColor">#FFF56E0F</Color>
+    <Color x:Key="ChartSecondaryColor">#91B9BF</Color>
+    <Color x:Key="ChartTertiaryColor">#B1A89A</Color>
+    <Color x:Key="ChartBarNeutralColor">#BEBAB2</Color>
+    <Color x:Key="ChartBarMutedColor">#82796C</Color>
+    <Color x:Key="ChartBarHighlightColor">#FF7064</Color>
     <SolidColorBrush x:Key="ChartGridLineBrush" Color="{StaticResource ChartGridLineColor}" />
     <SolidColorBrush x:Key="ChartBarNeutralBrush" Color="{StaticResource ChartBarNeutralColor}" />
     <SolidColorBrush x:Key="ChartBarHighlightBrush" Color="{StaticResource ChartBarHighlightColor}" />
     <SolidColorBrush x:Key="HorizontalBarTrackBrush" Color="{StaticResource NumerisDividerColor}" />
 
-    <Color x:Key="NumerisTextPrimaryColor">#FBFBFB</Color>
-    <Color x:Key="NumerisTextSecondaryColor">#DAD4CC</Color>
-    <Color x:Key="NumerisTextTertiaryColor">#8E8B87</Color>
-    <Color x:Key="NumerisTextDisabledColor">#66645F</Color>
-    <SolidColorBrush x:Key="NumerisTextPrimaryBrush" Color="{StaticResource NumerisTextPrimaryColor}" />
-    <SolidColorBrush x:Key="NumerisTextSecondaryBrush" Color="{StaticResource NumerisTextSecondaryColor}" />
-    <SolidColorBrush x:Key="NumerisTextTertiaryBrush" Color="{StaticResource NumerisTextTertiaryColor}" />
-    <SolidColorBrush x:Key="NumerisTextDisabledBrush" Color="{StaticResource NumerisTextDisabledColor}" />
+    <Color x:Key="NumerisTextPrimaryColor">#F3F0E9</Color>
+    <Color x:Key="NumerisTextSecondaryColor">#BEBAB2</Color>
+    <Color x:Key="NumerisTextTertiaryColor">#A49F97</Color>
+    <Color x:Key="NumerisTextDisabledColor">#88837B</Color>
 
-    <Color x:Key="NumerisAccentColor">#F56E0F</Color>
-    <Color x:Key="NumerisAccentHoverColor">#FF7E1F</Color>
-    <Color x:Key="NumerisAccentPressedColor">#D95A0A</Color>
-    <Color x:Key="NumerisAccentForegroundColor">#151419</Color>
+    <Color x:Key="NumerisAccentColor">#FF7064</Color>
+    <Color x:Key="NumerisAccentHoverColor">#FFFAF1</Color>
+    <Color x:Key="NumerisAccentPressedColor">#D7D1C7</Color>
+    <Color x:Key="NumerisAccentForegroundColor">#151412</Color>
     <SolidColorBrush x:Key="NumerisAccentBrush" Color="{StaticResource NumerisAccentColor}" />
-    <SolidColorBrush x:Key="NumerisAccentHoverBrush" Color="{StaticResource NumerisAccentHoverColor}" />
-    <SolidColorBrush x:Key="NumerisAccentPressedBrush" Color="{StaticResource NumerisAccentPressedColor}" />
-    <SolidColorBrush x:Key="NumerisAccentForegroundBrush" Color="{StaticResource NumerisAccentForegroundColor}" />
-    <StaticResource x:Key="PeriodSelectorSelectedBrush" ResourceKey="NumerisAccentBrush" />
-    <StaticResource x:Key="PeriodSelectorSelectedForegroundBrush" ResourceKey="NumerisAccentForegroundBrush" />
-    <StaticResource x:Key="PeriodSelectorSelectedBorderBrush" ResourceKey="NumerisAccentBrush" />
-    <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="NumerisAccentBrush" />
+    <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="NumerisTextPrimaryBrush" />
 
     <!-- Semantic status colors and their subtle pill backgrounds. -->
     <Color x:Key="SuccessColor">#67D391</Color>
     <Color x:Key="WarningColor">#E09145</Color>
-    <Color x:Key="DangerColor">#FF6B76</Color>
+    <Color x:Key="DangerColor">#FF7064</Color>
     <Color x:Key="InfoColor">#83B8C0</Color>
-    <Color x:Key="PositiveDeltaColor">#67D391</Color>
-    <Color x:Key="NegativeDeltaColor">#FF6B76</Color>
-    <Color x:Key="NeutralDeltaColor">#AAB0BA</Color>
+    <Color x:Key="PositiveDeltaColor">#F3F0E9</Color>
+    <Color x:Key="NegativeDeltaColor">#FF7064</Color>
+    <Color x:Key="NeutralDeltaColor">#BEBAB2</Color>
     <Color x:Key="SuccessSubtleColor">#1F67D391</Color>
     <Color x:Key="WarningSubtleColor">#1FE09145</Color>
-    <Color x:Key="DangerSubtleColor">#1FFF6B76</Color>
+    <Color x:Key="DangerSubtleColor">#1FFF7064</Color>
     <Color x:Key="InfoSubtleColor">#1F83B8C0</Color>
     <Color x:Key="NeutralSubtleColor">#14FFFFFF</Color>
-    <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
-    <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
-    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
-    <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
-    <SolidColorBrush x:Key="PositiveDeltaBrush" Color="{StaticResource PositiveDeltaColor}" />
-    <SolidColorBrush x:Key="NegativeDeltaBrush" Color="{StaticResource NegativeDeltaColor}" />
-    <SolidColorBrush x:Key="NeutralDeltaBrush" Color="{StaticResource NeutralDeltaColor}" />
     <SolidColorBrush x:Key="SuccessSubtleBrush" Color="{StaticResource SuccessSubtleColor}" />
     <SolidColorBrush x:Key="WarningSubtleBrush" Color="{StaticResource WarningSubtleColor}" />
     <SolidColorBrush x:Key="DangerSubtleBrush" Color="{StaticResource DangerSubtleColor}" />
     <SolidColorBrush x:Key="InfoSubtleBrush" Color="{StaticResource InfoSubtleColor}" />
     <SolidColorBrush x:Key="NeutralSubtleBrush" Color="{StaticResource NeutralSubtleColor}" />
 
+    <!-- Native controls, flyouts, and dialogs use the same type and surfaces. -->
+    <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="NumerisFontFamily" />
+
     <!-- Type scale -->
     <Style x:Key="PageTitleTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+        <Setter Property="TextWrapping" Value="WrapWholeWords" />
         <Setter Property="FontFamily" Value="{StaticResource NumerisDisplayFontFamily}" />
-        <Setter Property="FontSize" Value="28" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="FontSize" Value="48" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
     </Style>
 
     <Style x:Key="AppTitleTextBlockStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextSecondaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="SectionTitleTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-        <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource NumerisDisplayFontFamily}" />
+        <Setter Property="FontSize" Value="26" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
     <Style x:Key="BodyTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextSecondaryBrush}" />
         <Setter Property="TextWrapping" Value="WrapWholeWords" />
     </Style>
 
     <Style x:Key="MetaTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
@@ -295,26 +364,26 @@
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
     </Style>
 
     <Style x:Key="KpiLabelTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="MaxLines" Value="1" />
     </Style>
 
     <Style x:Key="KpiValueTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisDisplayFontFamily}" />
-        <Setter Property="FontSize" Value="32" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="FontSize" Value="36" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         <Setter Property="MaxLines" Value="1" />
-        <Setter Property="LineHeight" Value="38" />
+        <Setter Property="LineHeight" Value="50" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
 
@@ -322,7 +391,7 @@
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
@@ -331,27 +400,27 @@
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <Style x:Key="DataTableCellTextBlockStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
     <Style x:Key="DataTableNumberTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource DataTableCellTextBlockStyle}">
         <Setter Property="HorizontalAlignment" Value="Right" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextSecondaryBrush}" />
         <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
     </Style>
 
     <Style x:Key="DataTableMetaTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource DataTableCellTextBlockStyle}">
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
     </Style>
 
     <Style x:Key="MonoMetaTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource DataTableMetaTextBlockStyle}">
@@ -362,7 +431,7 @@
     <Style x:Key="EmptyStateTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="13" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="TextAlignment" Value="Center" />
@@ -378,8 +447,8 @@
     </Style>
 
     <Style x:Key="KpiCardSurfaceStyle" TargetType="Grid">
-        <Setter Property="Background" Value="{StaticResource CardSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisCardBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisCardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
         <Setter Property="Padding" Value="{StaticResource CardPadding}" />
@@ -413,7 +482,7 @@
     </Style>
 
     <Style x:Key="KpiTileSurfaceStyle" TargetType="Grid">
-        <Setter Property="Background" Value="{StaticResource ControlSurfaceBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ControlSurfaceBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
         <Setter Property="Padding" Value="16,14,16,14" />
@@ -421,22 +490,22 @@
     </Style>
 
     <Style x:Key="HeroValueTextStyle" TargetType="TextBlock" BasedOn="{StaticResource KpiValueTextStyle}">
-        <Setter Property="FontSize" Value="44" />
-        <Setter Property="LineHeight" Value="52" />
+        <Setter Property="FontSize" Value="64" />
+        <Setter Property="LineHeight" Value="80" />
     </Style>
 
     <Style x:Key="SiteMonogramBorderStyle" TargetType="Border">
         <Setter Property="Width" Value="28" />
         <Setter Property="Height" Value="28" />
         <Setter Property="CornerRadius" Value="6" />
-        <Setter Property="Background" Value="{StaticResource ControlSurfaceBrush}" />
+        <Setter Property="Background" Value="{ThemeResource ControlSurfaceBrush}" />
     </Style>
 
     <Style x:Key="SiteMonogramTextStyle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextSecondaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
@@ -447,23 +516,23 @@
     <Style x:Key="PageDetailPanelBorderStyle" TargetType="Border">
         <Setter Property="Width" Value="{StaticResource PageDetailPanelWidth}" />
         <Setter Property="Margin" Value="0,16,16,16" />
-        <Setter Property="Background" Value="{StaticResource CardSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisCardBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisCardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
     </Style>
 
     <Style x:Key="ChartCardBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource CardSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisCardBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisCardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
         <Setter Property="Padding" Value="{StaticResource ChartCardPadding}" />
     </Style>
 
     <Style x:Key="ContentCardBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource CardSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisCardBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisCardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
         <Setter Property="Padding" Value="{StaticResource CardPadding}" />
@@ -471,7 +540,7 @@
 
     <Style x:Key="DividerStyle" TargetType="Rectangle">
         <Setter Property="Height" Value="1" />
-        <Setter Property="Fill" Value="{StaticResource NumerisDividerBrush}" />
+        <Setter Property="Fill" Value="{ThemeResource NumerisDividerBrush}" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
 
@@ -496,9 +565,96 @@
     </Style>
 
     <Style x:Key="TopTabSelectorBarStyle" TargetType="SelectorBar">
-        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="Background" Value="{ThemeResource ControlSurfaceBrush}" />
         <Setter Property="HorizontalAlignment" Value="Left" />
-        <Setter Property="Margin" Value="-12,12,0,0" />
+        <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+
+    <Style TargetType="SelectorBarItem">
+        <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="14,8" />
+        <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+        <Setter Property="Background" Value="{StaticResource TransparentLayerBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource SelectorBarItemForeground}" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualMargin" Value="{ThemeResource SelectorBarItemFocusVisualMargin}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="SelectorBarItem">
+                    <Grid x:Name="PART_ContainerRoot" Background="{TemplateBinding Background}"
+                          CornerRadius="{TemplateBinding CornerRadius}">
+                        <Grid.BackgroundTransition>
+                            <BrushTransition Duration="0:0:0.12" />
+                        </Grid.BackgroundTransition>
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CombinedStates">
+                                <VisualState x:Name="UnselectedNormal" />
+                                <VisualState x:Name="UnselectedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource SelectorBarItemBackgroundPointerOver}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundPointerOver}" />
+                                        <Setter Target="PART_IconVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundPointerOver}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="UnselectedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource SelectorBarItemBackgroundPressed}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundPressed}" />
+                                        <Setter Target="PART_IconVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundPressed}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedNormal">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource SelectorBarItemBackgroundSelected}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundSelected}" />
+                                        <Setter Target="PART_IconVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundSelected}" />
+                                        <Setter Target="PART_SelectionVisual.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource SelectorBarItemBackgroundSelected}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundSelected}" />
+                                        <Setter Target="PART_IconVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundSelected}" />
+                                        <Setter Target="PART_SelectionVisual.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="SelectedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Background" Value="{ThemeResource SelectorBarItemBackgroundSelected}" />
+                                        <Setter Target="PART_TextVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundSelected}" />
+                                        <Setter Target="PART_IconVisual.Foreground" Value="{ThemeResource SelectorBarItemForegroundSelected}" />
+                                        <Setter Target="PART_SelectionVisual.Visibility" Value="Visible" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="DisabledStates">
+                                <VisualState x:Name="Enabled" />
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="PART_ContainerRoot.Opacity" Value="0.46" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <StackPanel Orientation="Horizontal" Margin="{TemplateBinding Padding}" Spacing="{StaticResource Space1}">
+                            <ContentPresenter x:Name="PART_IconVisual" Content="{TemplateBinding Icon}"
+                                              Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="PART_TextVisual" Text="{TemplateBinding Text}"
+                                       FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}"
+                                       FontWeight="{TemplateBinding FontWeight}" Foreground="{TemplateBinding Foreground}"
+                                       VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Rectangle x:Name="PART_SelectionVisual" Fill="{ThemeResource SelectorBarItemPillFill}"
+                                   Height="2" Width="16" RadiusX="1" RadiusY="1" HorizontalAlignment="Center"
+                                   VerticalAlignment="Bottom" Visibility="Collapsed" IsHitTestVisible="False" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <converters:DomainLabelConverter x:Key="DomainLabelConverter" />
@@ -508,13 +664,14 @@
 
     <Style x:Key="DomainComboBoxStyle" TargetType="ComboBox">
         <Setter Property="ItemTemplate" Value="{StaticResource DomainItemTemplate}" />
-        <Setter Property="Background" Value="{StaticResource ControlSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="{ThemeResource ControlSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource InputBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
         <Setter Property="Height" Value="{StaticResource ToolbarControlHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Padding" Value="16,0,12,0" />
     </Style>
 
@@ -523,7 +680,7 @@
     </Style>
 
     <Style x:Key="ToolbarRefreshIconStyle" TargetType="PathIcon">
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
         <Setter Property="HorizontalAlignment" Value="Center" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Width" Value="20" />
@@ -541,13 +698,15 @@
 
     <!-- Buttons: flat surfaces; hover and press only change the fill. -->
     <Style x:Key="PrimaryActionButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{StaticResource MatteButtonSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="MinHeight" Value="{StaticResource ToolbarControlHeight}" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="Background" Value="{ThemeResource ControlSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource InputBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextPrimaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextPrimaryBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource NumerisFontFamily}" />
-        <Setter Property="Height" Value="{StaticResource ToolbarControlHeight}" />
+        <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="16,0,16,0" />
         <Setter Property="Template">
             <Setter.Value>
@@ -555,7 +714,8 @@
                     <Grid x:Name="Root">
                         <Border x:Name="Chrome"
                                 Background="{TemplateBinding Background}"
-                                BorderThickness="0"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}">
                             <ContentPresenter x:Name="ContentPresenter"
                                               Padding="{TemplateBinding Padding}"
@@ -572,12 +732,12 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Chrome.Background" Value="{StaticResource MatteButtonHoverBrush}" />
+                                        <Setter Target="Chrome.Background" Value="{ThemeResource ControlSurfaceHoverBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="Chrome.Background" Value="{StaticResource MatteButtonPressedBrush}" />
+                                        <Setter Target="Chrome.Background" Value="{ThemeResource ControlSurfacePressedBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
@@ -596,8 +756,9 @@
     <Style TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}" />
 
     <Style x:Key="ToolbarRefreshButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}">
-        <Setter Property="Width" Value="{StaticResource RefreshButtonSize}" />
-        <Setter Property="Height" Value="{StaticResource RefreshButtonSize}" />
+        <Setter Property="Width" Value="{StaticResource ToolbarControlHeight}" />
+        <Setter Property="Height" Value="{StaticResource ToolbarControlHeight}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Padding" Value="0" />
         <Setter Property="Content" Value="Refresh" />
         <Setter Property="ContentTemplate" Value="{StaticResource ToolbarRefreshContentTemplate}" />
@@ -607,11 +768,11 @@
         <Setter Property="Width" Value="36" />
         <Setter Property="Height" Value="36" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="SecondaryActionButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}">
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextSecondaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="DangerActionButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}">
@@ -621,7 +782,7 @@
     <!-- Row-level delete: quiet icon until hovered, then danger tinted. -->
     <Style x:Key="RowDeleteButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
         <Setter Property="Width" Value="32" />
@@ -671,8 +832,8 @@
     </Style>
 
     <Style x:Key="AccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}">
-        <Setter Property="Background" Value="{StaticResource NumerisAccentBrush}" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisAccentForegroundBrush}" />
+        <Setter Property="Background" Value="{ThemeResource PeriodSelectorSelectedBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisAccentForegroundBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Template">
             <Setter.Value>
@@ -697,12 +858,12 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="Chrome.Background" Value="{StaticResource NumerisAccentHoverBrush}" />
+                                        <Setter Target="Chrome.Background" Value="{ThemeResource NumerisAccentHoverBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="Chrome.Background" Value="{StaticResource NumerisAccentPressedBrush}" />
+                                        <Setter Target="Chrome.Background" Value="{ThemeResource NumerisAccentPressedBrush}" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Disabled">
@@ -720,19 +881,20 @@
 
     <Style x:Key="PeriodSelectorSegmentButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryActionButtonStyle}">
         <Setter Property="MinWidth" Value="46" />
-        <Setter Property="Height" Value="34" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Height" Value="Auto" />
         <Setter Property="Padding" Value="{StaticResource PeriodSelectorSegmentPadding}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="CornerRadius" Value="{StaticResource PeriodSelectorSegmentCornerRadius}" />
-        <Setter Property="Foreground" Value="{StaticResource NumerisTextTertiaryBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource NumerisTextTertiaryBrush}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid x:Name="Root">
-                        <Border Background="{TemplateBinding Background}"
+                        <Border x:Name="SegmentChrome" Background="{TemplateBinding Background}"
                                 CornerRadius="{TemplateBinding CornerRadius}">
                             <ContentPresenter Padding="{TemplateBinding Padding}"
                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -744,8 +906,16 @@
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="CommonStates">
                                 <VisualState x:Name="Normal" />
-                                <VisualState x:Name="PointerOver" />
-                                <VisualState x:Name="Pressed" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="SegmentChrome.Opacity" Value="0.84" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="SegmentChrome.Opacity" Value="0.72" />
+                                    </VisualState.Setters>
+                                </VisualState>
                                 <VisualState x:Name="Disabled">
                                     <VisualState.Setters>
                                         <Setter Target="Root.Opacity" Value="0.46" />
@@ -764,7 +934,7 @@
         <Setter Property="Padding" Value="{StaticResource DataTableHeaderPadding}" />
         <Setter Property="ColumnSpacing" Value="{StaticResource Space4}" />
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisDividerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisDividerBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
     </Style>
 
@@ -772,7 +942,7 @@
         <Setter Property="Padding" Value="{StaticResource DataTableRowPadding}" />
         <Setter Property="MinHeight" Value="{StaticResource TableRowHeight}" />
         <Setter Property="ColumnSpacing" Value="{StaticResource Space4}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisDividerBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisDividerBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
     </Style>
 
@@ -785,15 +955,15 @@
     </Style>
 
     <Style x:Key="StatusInfoBarStyle" TargetType="InfoBar">
-        <Setter Property="Background" Value="{StaticResource CardSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisCardBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisCardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
     </Style>
 
     <Style x:Key="DataListViewStyle" TargetType="ListView">
-        <Setter Property="Background" Value="{StaticResource CardSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource NumerisCardBorderBrush}" />
+        <Setter Property="Background" Value="{ThemeResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource NumerisCardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
         <Setter Property="Padding" Value="0,0,0,4" />

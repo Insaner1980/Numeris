@@ -343,7 +343,7 @@ public sealed class InsightMetricsRepository
         var startDate = endDate.AddDays(-(days - 1));
         var previousStart = startDate.AddDays(-days);
         var endExclusive = endDate.AddDays(1);
-        string s(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        static string s(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return new DateWindowRange(s(startDate), s(endDate), s(endExclusive), s(previousStart));
     }
 

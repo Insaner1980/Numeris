@@ -107,6 +107,8 @@ internal static class DailyBreakdownRegressionTests
                     VALUES ('test.example', '2026-10-01', 'FI', 30);
                 INSERT INTO web_analytics_sites (domain, site_tag, discovered_at)
                     VALUES ('test.example', 'test-tag', '2026-10-01');
+                ALTER TABLE app_report_rows DROP COLUMN behavior;
+                DROP TABLE app_report_vault_cleanup;
                 PRAGMA user_version = 8;
                 """);
             typeof(SqliteDatabase).Assembly.GetType("Numeris.Services.Database.Migrations")!
@@ -118,8 +120,8 @@ internal static class DailyBreakdownRegressionTests
                 "Migration must preserve daily traffic");
             Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM web_analytics_sites") == 1,
                 "Migration must preserve configured sites");
-            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 11
-                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key='schema_version'") == "11",
+            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 13
+                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key='schema_version'") == "13",
                 "Both schema versions must advance together");
         }).GetAwaiter().GetResult();
     }

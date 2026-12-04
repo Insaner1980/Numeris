@@ -14,7 +14,7 @@ namespace Numeris.Services.Ai;
 
 public interface IOpenAiAnalysisClient
 {
-    Task<AiClientResult> GenerateAsync(AiModelRequest request, string apiKey, CancellationToken ct);
+    Task<AiClientResult> GenerateAsync(AiModelRequest request, string apiKey, CancellationToken ct, IProgress<string>? progress = null);
 }
 public sealed partial class OpenAiAnalysisClient : IOpenAiAnalysisClient, IDisposable
 {
@@ -29,6 +29,7 @@ public sealed partial class OpenAiAnalysisClient : IOpenAiAnalysisClient, IDispo
     public static byte[] SerializeRequest(AiModelRequest request)
     {
         if (!AiAnalysisPolicy.Models.Contains(request.Model)) throw new ArgumentException("Unsupported analysis model.");
+        if (request.Conversation is not null) return SerializeChatRequest(request);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
         {
             model = request.Model,
@@ -45,7 +46,7 @@ public sealed partial class OpenAiAnalysisClient : IOpenAiAnalysisClient, IDispo
         return bytes;
     }
 
-    public async Task<AiClientResult> GenerateAsync(AiModelRequest request, string apiKey, CancellationToken ct)
+    public async Task<AiClientResult> GenerateAsync(AiModelRequest request, string apiKey, CancellationToken ct, IProgress<string>? progress = null)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(request.Router ? 15 : 60));
@@ -63,6 +64,8 @@ public sealed partial class OpenAiAnalysisClient : IOpenAiAnalysisClient, IDispo
                     ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow)?.TotalSeconds ?? 30;
                 return new(status switch { 401 => "unauthorized", 429 => "rate_limited", _ => "http_error" }, RetryAfterSeconds: (int)Math.Clamp(retry, 1, 3600));
             }
+            if (request.Conversation is not null)
+                return await ReadChatStreamAsync(response.Content, progress, timeout.Token).ConfigureAwait(false);
             if (response.Content.Headers.ContentLength > 256 * 1024) return new(InvalidResponse);
             await using var source = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
             using var buffer = new MemoryStream();

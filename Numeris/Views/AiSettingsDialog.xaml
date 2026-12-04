@@ -6,7 +6,7 @@
     PrimaryButtonClick="SaveSettings_Click" Closing="Dialog_Closing">
     <ScrollViewer x:Name="Fields" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" MaxWidth="520">
-            <TextBlock Text="Optional cloud analysis uses your own OpenAI account. Selected report facts are sent only when you generate an analysis. Site names and page paths stay on this device by default." TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
+            <TextBlock Text="Chat uses your own OpenAI account. Your messages, previous replies and selected report facts are sent when you press Send. Report site names and page paths stay on this device unless you type them in a message." TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
             <ToggleSwitch x:Name="EnableToggle" Header="Enable AI analysis" />
             <PasswordBox x:Name="KeyBox" Header="OpenAI API key" AutomationProperties.Name="OpenAI API key" />
             <Button Content="Save key" Click="SaveKey_Click" />
@@ -20,12 +20,15 @@
             <TextBlock Text="Optional text and questions may reveal business information. Requests use store: false, but separate OpenAI retention policies still apply." TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
             <HyperlinkButton Content="OpenAI data controls" NavigateUri="https://developers.openai.com/api/docs/guides/your-data" />
             <CheckBox x:Name="ConsentBox">
-                <TextBlock Text="I agree to send selected report facts, my question and the optional text categories chosen above to OpenAI." TextWrapping="Wrap" />
+                <TextBlock Text="I agree to send selected report facts and the optional text categories chosen above to OpenAI." TextWrapping="Wrap" />
+            </CheckBox>
+            <CheckBox x:Name="ChatConsentBox">
+                <TextBlock Text="I agree to send my messages and previous replies to OpenAI when I use chat." TextWrapping="Wrap" />
             </CheckBox>
             <NumberBox x:Name="DailyBox" Header="Paid attempts per day" Minimum="1" Maximum="1000" SmallChange="1" AutomationProperties.Name="Daily paid request limit" />
             <NumberBox x:Name="MonthlyBox" Header="Estimated monthly allowance (USD)" Minimum="0.01" Maximum="10000" SmallChange="1" AutomationProperties.Name="Monthly estimated USD allowance" />
             <ToggleSwitch x:Name="KeepToggle" Header="Keep analyses on this device" />
-            <TextBlock Text="Saved analyses remain for up to thirty days. This local storage is not encrypted. Clearing results preserves usage accounting." TextWrapping="Wrap" Style="{StaticResource MetaTextStyle}" />
+            <TextBlock Text="Chat is kept in memory until you leave Overview or close Numeris. Previously saved analyses remain for up to thirty days. Clearing saved results preserves usage accounting." TextWrapping="Wrap" Style="{StaticResource MetaTextStyle}" />
             <Button Content="Clear saved analyses" Click="Clear_Click" />
             <Button Content="Test connection (paid, synthetic content)" Click="Test_Click" />
             <TextBlock x:Name="UsageText" TextWrapping="Wrap" Style="{StaticResource MetaTextStyle}" />

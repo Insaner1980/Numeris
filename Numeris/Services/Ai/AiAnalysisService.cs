@@ -67,14 +67,17 @@ public sealed partial class AiAnalysisService : IDisposable
         }
     }
 
-    public async Task<AiRunResult> PrepareAsync(AiRequest request, CancellationToken ct)
+    public async Task<AiRunResult> PrepareAsync(AiRequest request, CancellationToken ct, bool forChat = false)
     {
         try
         {
-            request = AiAnalysisPolicy.Normalize(request);
             var state = await _store.LoadAsync(ct).ConfigureAwait(false);
             if (!state.Preferences.Enabled || !state.Preferences.Policy.ShareAggregates) return new(AiAnalysisState.Disabled, "Enable AI analysis and choose data sharing in AI settings.");
-            if (request.Feature == AiFeature.Question && request.PreparedIntent is null) return new(AiAnalysisState.Ready, "Send a question about the selected reports. It may require two paid requests.");
+            if (forChat && !state.Preferences.Policy.AllowsChat)
+                return new(AiAnalysisState.Disabled, "Approve conversation sharing in AI settings to use chat.");
+            if (request.Feature == AiFeature.Question && string.IsNullOrWhiteSpace(request.Question) && request.PreparedIntent is null)
+                return new(AiAnalysisState.Ready, "Ask a question about the selected reports in your own words.");
+            request = AiAnalysisPolicy.Normalize(request);
             var snapshot = await _evidence.ReadSnapshotAsync(request, state.Preferences.Policy, ct).ConfigureAwait(false);
             snapshot = snapshot with { Fingerprint = AiAnalysisPolicy.Fingerprint(snapshot, state.Preferences) };
             var latest = await _store.LoadAsync(ct).ConfigureAwait(false);
@@ -123,7 +126,6 @@ public sealed partial class AiAnalysisService : IDisposable
         private AiLocalState state = null!;
         private AiPreferences preferences => state.Preferences;
         private long generation => state.Generation;
-        private bool freeText;
         private string? key;
 
         public async Task<AiRunResult> ExecuteAsync()
@@ -132,19 +134,10 @@ public sealed partial class AiAnalysisService : IDisposable
             state = await service._store.LoadAsync(ct).ConfigureAwait(false);
             if (!state.Preferences.Enabled || !state.Preferences.Policy.ShareAggregates) return new(AiAnalysisState.Disabled, "Enable AI analysis and approve sharing in AI settings.");
             if (service._clock.GetUtcNow() < service._retryAfter) return new(AiAnalysisState.Failed, "The provider is rate limited. Wait before trying again.");
-            freeText = request.Feature == AiFeature.Question && request.PreparedIntent is null;
             var selectionProblem = CheckSelection();
             if (selectionProblem is not null) return selectionProblem;
-            if (freeText)
-            {
-                var questionResult = await PrepareQuestionAsync().ConfigureAwait(false);
-                if (questionResult is not null) return questionResult;
-            }
-            if (freeText)
-            {
-                var routeResult = await RouteQuestionAsync().ConfigureAwait(false);
-                if (routeResult is not null) return routeResult;
-            }
+            if (request.Feature == AiFeature.Question && AiAnalysisPolicy.LocalQuestionProblem(request) is { } problem)
+                return new(AiAnalysisState.Ready, problem);
             return await GenerateAnswerAsync().ConfigureAwait(false);
         }
 
@@ -155,57 +148,6 @@ public sealed partial class AiAnalysisService : IDisposable
             if (request.Feature == AiFeature.Question && request.PreparedIntent is "growth_contributors" or "visibility_without_clicks"
                 && (request.TargetMetric is null || request.PreparedIntent == "visibility_without_clicks" && request.TargetMetric is not ("google_clicks" or "bing_clicks")))
                 return new(AiAnalysisState.Ready, "Choose the source metric for this question before generating an answer.");
-            return null;
-        }
-
-        private async Task<AiRunResult?> PrepareQuestionAsync()
-        {
-            var problem = AiAnalysisPolicy.LocalQuestionProblem(request);
-            if (problem is not null) return new(AiAnalysisState.Ready, problem);
-            if (useCache)
-            {
-                var scopeKey = AiAnalysisPolicy.Hash(request.Scope);
-                AiSavedResult[] possible;
-                lock (service._memory) possible = state.Results.Concat(service._memoryGeneration == generation ? service._memory.Values : []).ToArray();
-                var prior = possible.FirstOrDefault(r => r.Snapshot.Request.Feature == AiFeature.Question
-                    && r.Snapshot.Request.Question == request.Question && AiAnalysisPolicy.Hash(r.Snapshot.Request.Scope) == scopeKey
-                    && (request.TargetMetric is null || request.TargetMetric == r.Snapshot.Request.TargetMetric));
-                if (prior is not null)
-                {
-                    var checkedSnapshot = await service._evidence.ReadSnapshotAsync(prior.Snapshot.Request, preferences.Policy, ct).ConfigureAwait(false);
-                    var checkedKey = AiAnalysisPolicy.Fingerprint(checkedSnapshot, preferences);
-                    var checkedState = await service._store.LoadAsync(ct).ConfigureAwait(false);
-                    Guard(checkedState, generation);
-                    var hit = checkedSnapshot.HasData ? service.FindCached(checkedState, checkedKey) : null;
-                    if (hit is not null) return new(AiAnalysisState.Succeeded, "Saved result", hit, checkedSnapshot with { Fingerprint = checkedKey }, true);
-                }
-            }
-            return null;
-        }
-
-        private async Task<AiRunResult?> RouteQuestionAsync()
-        {
-            var router = new AiModelRequest("gpt-6-luna", JsonSerializer.Serialize(new
-            {
-                question = request.Question,
-                selectedMetric = request.TargetMetric,
-                siteCount = request.Scope.Domains.Length,
-                request.Scope.Start,
-                request.Scope.End
-            }, AiAnalysisPolicy.Json), true);
-            _ = OpenAiAnalysisClient.SerializeRequest(router);
-            key = service._vault.GetOpenAiApiKey();
-            if (string.IsNullOrWhiteSpace(key)) return new(AiAnalysisState.Disabled, "Save your OpenAI API key in AI settings.");
-            await service.ReserveAsync(generation, [router.Model, preferences.Model], [AiAnalysisPolicy.RoutingReservation, AiAnalysisPolicy.GenerationReservation], Reserved, ct).ConfigureAwait(false);
-            progress?.Report(AiAnalysisState.Generating);
-            var routed = await service.SendAsync(router, key, Reserved[0], generation, ct).ConfigureAwait(false);
-            var route = service._validator.ValidateRoute(routed);
-            if (route is null) return Failure(routed);
-            if (route.Decision != "supported") return new(AiAnalysisState.Ready, route.Decision == "clarify"
-                ? "Choose a metric, then send the question again." : "This question is outside the selected stored reports. Choose a prepared question or change the selection.");
-            if (request.TargetMetric is not null && route.Metric is not null && route.Metric != request.TargetMetric)
-                return new(AiAnalysisState.Ready, "The question does not match the selected metric. Choose the intended source and send again.");
-            request = request with { PreparedIntent = route.Intent, TargetMetric = route.Metric ?? request.TargetMetric };
             return null;
         }
 
@@ -223,7 +165,7 @@ public sealed partial class AiAnalysisService : IDisposable
             _ = OpenAiAnalysisClient.SerializeRequest(modelRequest);
             key ??= service._vault.GetOpenAiApiKey();
             if (string.IsNullOrWhiteSpace(key)) return new(AiAnalysisState.Disabled, "Save your OpenAI API key in AI settings.");
-            if (!freeText) await service.ReserveAsync(generation, [preferences.Model], [AiAnalysisPolicy.GenerationReservation], Reserved, ct).ConfigureAwait(false);
+            await service.ReserveAsync(generation, [preferences.Model], [AiAnalysisPolicy.GenerationReservation], Reserved, ct).ConfigureAwait(false);
             progress?.Report(AiAnalysisState.Generating);
             var response = await service.SendAsync(modelRequest, key, Reserved[^1], generation, ct).ConfigureAwait(false);
             progress?.Report(AiAnalysisState.Validating);
@@ -289,7 +231,7 @@ public sealed partial class AiAnalysisService : IDisposable
         ids.AddRange(records.Select(r => r.Id));
     }
 
-    private async Task<AiClientResult> SendAsync(AiModelRequest request, string key, string reservation, long generation, CancellationToken ct)
+    private async Task<AiClientResult> SendAsync(AiModelRequest request, string key, string reservation, long generation, CancellationToken ct, IProgress<string>? progress = null)
     {
         await _store.UpdateAsync(s =>
         {
@@ -297,7 +239,7 @@ public sealed partial class AiAnalysisService : IDisposable
             return s with { Usage = s.Usage.Select(u => u.Id == reservation ? u with { Sent = true } : u).ToArray() };
         }, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
-        var result = await _client.GenerateAsync(request, key, ct).ConfigureAwait(false);
+        var result = await _client.GenerateAsync(request, key, ct, progress).ConfigureAwait(false);
         if (result.Status == "rate_limited") _retryAfter = _clock.GetUtcNow().AddSeconds(result.RetryAfterSeconds);
         await _store.UpdateAsync(s => s with
         {

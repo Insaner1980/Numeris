@@ -200,11 +200,11 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
             var bingSummary = await bingSummaryTask;
             var sitemap = await sitemapTask;
 
-            VisitorsLabel = $"Visitors, {_shell.SelectedPeriod.DisplayLabel().ToLowerInvariant()}";
+            VisitorsLabel = "Visitors";
             VisitorsTotal = summary.VisitorsDays > 0 ? DisplayFormat.Number(summary.VisitorsTotal) : DisplayFormat.Missing;
             VisitorsChangePct = summary.VisitorsChangePct;
             VisitorsDetail = DataDetail("Cloudflare", summary.VisitorsDays, range.Days, summary.VisitorsLatestDate);
-            BuildTrafficChart(await trafficTask, await previousTrafficTask, range.Days);
+            BuildTrafficChart(await trafficTask, await previousTrafficTask, _shell.SelectedPeriod == Period.All ? null : range, range.Days);
             BuildSearchChart(await googleTrafficTask, await bingTrafficTask, _shell.SelectedPeriod == Period.All ? null : range);
 
             var hasSearch = summary.ClicksDays > 0 || bingSummary.Days > 0;
@@ -413,16 +413,19 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Kävijät nykyiseltä jaksolta ja edellinen jakso samoille päiville siirrettynä katkoviivaksi.</summary>
-    private void BuildTrafficChart(List<TrafficDay> rows, List<TrafficDay> previousRows, int days)
+    private void BuildTrafficChart(List<TrafficDay> rows, List<TrafficDay> previousRows, DateRange? range, int days)
     {
-        var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
+        var dates = range is { } selected
+            ? DateSeries.ContinuousDates([selected.Start.ToString(IsoDate, CultureInfo.InvariantCulture), selected.End.ToString(IsoDate, CultureInfo.InvariantCulture)])
+            : DateSeries.ContinuousDates(rows.Select(row => row.Date));
         var visitors = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.UniqueVisitors));
         var previous = DateSeries.Align(DateSeries.ShiftDays(dates, -days), DateSeries.SumByDate(previousRows, row => row.Date, row => row.UniqueVisitors));
-        TrafficSeries = new ISeries[]
-        {
-            ChartTheme.CreateComparisonLineSeries("Previous period", previous),
-            ChartTheme.CreateLineSeries("Visitors", visitors, ChartPalette.Accent, area: true),
-        };
+        var current = ChartTheme.CreateLineSeries(_shell.SelectedPeriod.DisplayLabel(), visitors, ChartPalette.Accent, area: false);
+        current.DataPadding = new(0.7f, 0.25f);
+        var comparison = ChartTheme.CreateComparisonLineSeries("Previous period", previous);
+        TrafficSeries = DateSeries.LatestIndex(visitors) is int index && visitors[index] is long value
+            ? [comparison, current, ChartTheme.CreateLatestVisitorMarker(index, value)]
+            : [comparison, current];
         TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates), LabelsRotation = 0 }) };
         TrafficYAxes = new[] { ChartTheme.StyleYAxis(new Axis { MinLimit = 0 }) };
     }

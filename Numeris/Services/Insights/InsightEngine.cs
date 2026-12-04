@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Numeris.Helpers;
 using Numeris.Models;
 
 namespace Numeris.Services.Insights;
@@ -144,7 +145,8 @@ public static class InsightEngine
             GoogleNextStep,
             InsightSeverity.Warning,
             45,
-            GooglePagesTarget);
+            GooglePagesTarget,
+            SiteIdentity.PagePath(page.Page));
     }
 
     private static InsightCard? NewSearchQueries(InsightMetrics metrics)

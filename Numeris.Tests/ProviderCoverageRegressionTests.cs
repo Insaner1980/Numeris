@@ -89,6 +89,17 @@ internal static partial class ProviderCoverageRegressionTests
         }));
         var urls = new SitemapClient(http).DiscoverUrlsAsync("https://offline.example/").Result;
         Require(urls.Count == 1 && urls[0] == "https://offline.example/page/", "Sitemap discovery must deduplicate child maps and ignore blank locations");
+        using var directHttp = new HttpClient(new Handler(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/sitemap-index.xml" => new HttpResponseMessage(HttpStatusCode.NotFound),
+            "/sitemap.xml" => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://offline.example/fi/</loc></url></urlset>"""),
+            },
+            _ => throw new InvalidOperationException("Unexpected sitemap request"),
+        }));
+        var directUrls = new SitemapClient(directHttp).DiscoverUrlsAsync("offline.example").GetAwaiter().GetResult();
+        Require(directUrls.Single() == "https://offline.example/fi/", "A site with only sitemap.xml must refresh normally");
         foreach (var status in ProbeStatuses)
         {
             using var probeHttp = new HttpClient(new Handler(_ => new HttpResponseMessage(status)));

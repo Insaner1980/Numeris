@@ -23,7 +23,7 @@ public sealed class SummaryRepository
             var startDate = endDate.AddDays(-(days - 1));
             var prevStart = startDate.AddDays(-days);
 
-            string s(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            static string s(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var startStr = s(startDate);
             var endStr = s(endDate);
             var prevStartStr = s(prevStart);
@@ -265,7 +265,7 @@ public sealed class SummaryRepository
         var endDate = DateOnly.FromDateTime(DateTime.Today);
         var startDate = endDate.AddDays(-(days - 1));
         var prevStart = startDate.AddDays(-days);
-        string s(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        static string s(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return (s(startDate), s(endDate), s(prevStart));
     }
 

@@ -19,31 +19,43 @@ public sealed class SitemapClient
     public async Task<List<string>> DiscoverUrlsAsync(string domain)
     {
         var normalized = NormalizeDomain(domain);
-        var indexUrl = $"https://{normalized}/sitemap-index.xml";
-        var indexXml = await HttpGetAsync(indexUrl).ConfigureAwait(false);
-        var childUrls = ParseSitemapIndex(indexXml);
+        string xml;
+        try
+        {
+            xml = await HttpGetAsync($"https://{normalized}/sitemap-index.xml").ConfigureAwait(false);
+        }
+        catch (ApiRequestException ex) when (ex.IsNotFound)
+        {
+            xml = await HttpGetAsync($"https://{normalized}/sitemap.xml").ConfigureAwait(false);
+        }
+
+        var root = XDocument.Parse(xml).Root;
+        if (root?.Name.LocalName == "urlset")
+        {
+            return ParseLocs(root, "urlset", "url").Distinct().OrderBy(u => u, StringComparer.Ordinal).ToList();
+        }
+
+        var childUrls = ParseLocs(root, "sitemapindex", "sitemap");
         if (childUrls.Count == 0)
         {
-            throw new InvalidOperationException("No child sitemaps found in sitemap-index.xml");
+            throw new InvalidOperationException("No child sitemaps found in the sitemap index");
         }
 
         var allUrls = new List<string>();
         foreach (var child in childUrls)
         {
-            var xml = await HttpGetAsync(child).ConfigureAwait(false);
-            allUrls.AddRange(ParseUrlset(xml));
+            var childXml = await HttpGetAsync(child).ConfigureAwait(false);
+            allUrls.AddRange(ParseUrlset(childXml));
         }
         return allUrls.Distinct().OrderBy(u => u, StringComparer.Ordinal).ToList();
     }
 
-    public static List<string> ParseSitemapIndex(string xml) => ParseLocs(xml, "sitemapindex", "sitemap");
+    public static List<string> ParseSitemapIndex(string xml) => ParseLocs(XDocument.Parse(xml).Root, "sitemapindex", "sitemap");
 
-    public static List<string> ParseUrlset(string xml) => ParseLocs(xml, "urlset", "url");
+    public static List<string> ParseUrlset(string xml) => ParseLocs(XDocument.Parse(xml).Root, "urlset", "url");
 
-    private static List<string> ParseLocs(string xml, string rootName, string itemName)
+    private static List<string> ParseLocs(XElement? root, string rootName, string itemName)
     {
-        var doc = XDocument.Parse(xml);
-        var root = doc.Root;
         if (root is null || (root.Name.Namespace != SitemapNs && root.Name.Namespace != XNamespace.None)
             || root.Name.LocalName != rootName)
         {

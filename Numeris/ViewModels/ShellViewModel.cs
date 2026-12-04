@@ -115,5 +115,5 @@ public partial class ShellViewModel : ObservableObject
     }
 
     private static bool IsKnownPage(string page)
-        => page is "dashboard" or "cloudflare" or "search" or "bing" or "performance" or "health" or "sources";
+        => page is "dashboard" or "apps" or "cloudflare" or "search" or "bing" or "performance" or "health" or "sources";
 }

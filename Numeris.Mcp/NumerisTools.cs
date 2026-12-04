@@ -42,7 +42,7 @@ public sealed class NumerisTools(NumerisReader reader)
     {
         try { return JsonSerializer.Serialize(action(), new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
         catch (ArgumentException) { throw new McpException("Invalid report, domain, page, date range, or pagination. Use yyyy-MM-dd, at most 366 days, limit 1..500, and a nonnegative offset."); }
-        catch (InvalidOperationException) { throw new McpException("Unsupported Numeris database schema. This server supports schema 11 and never migrates it."); }
+        catch (InvalidOperationException) { throw new McpException("Unsupported Numeris database schema. This server supports schemas 11 through 13 without migration."); }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException)
         {
             // Database errors can include paths, SQL, and stored values.
