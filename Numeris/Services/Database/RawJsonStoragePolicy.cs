@@ -58,9 +58,13 @@ public static partial class RawJsonStoragePolicy
         switch (node)
         {
             case JsonObject obj:
-                if (redactNamedValues && obj["key"] is JsonValue key && key.TryGetValue<string>(out var name)
-                    && IsSensitivePropertyName(name) && obj.ContainsKey("value"))
-                    obj["value"] = RedactedSecret;
+                if (redactNamedValues && obj.Any(property => property.Key.Equals("key", StringComparison.OrdinalIgnoreCase)
+                    && property.Value is JsonValue key && key.TryGetValue<string>(out var name) && IsSensitivePropertyName(name)))
+                {
+                    foreach (var member in obj.Select(property => property.Key)
+                        .Where(name => name.Equals("value", StringComparison.OrdinalIgnoreCase)).ToArray())
+                        obj[member] = RedactedSecret;
+                }
                 foreach (var property in obj.ToList())
                 {
                     if (IsSensitivePropertyName(property.Key))
@@ -114,6 +118,8 @@ public static partial class RawJsonStoragePolicy
             || normalized.EndsWith("accesskey", StringComparison.Ordinal)
             || normalized.EndsWith("subscriptionkey", StringComparison.Ordinal);
     }
+
+    internal static string? RedactOptionalSecretText(string? value) => value is null ? null : RedactSecretText(value);
 
     internal static string RedactSecretText(string value)
     {

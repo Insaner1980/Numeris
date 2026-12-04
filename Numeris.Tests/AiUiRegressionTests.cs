@@ -19,7 +19,8 @@ internal static class AiUiRegressionTests
     public static async Task RunAsync(Window window, ServiceProvider services, SqliteDatabase database, string? directory)
     {
         var store = services.GetRequiredService<AiLocalStore>();
-        await store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true)));
+        await store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true,
+            ChatConsentVersion: AiPrivacyPolicy.CurrentChatConsentVersion)));
         await database.WriteAsync(c => c.Execute("INSERT OR REPLACE INTO cloudflare_traffic(domain,date,unique_visitors,fetched_at) VALUES('example.test','2026-10-03',20,'2026-10-05')"));
         var dashboard = new DashboardPage(); window.Content = dashboard;
         await Task.Delay(350);
@@ -88,8 +89,28 @@ internal static class AiUiRegressionTests
         Require(vm.Messages.Last().Text.Contains("key was not accepted", StringComparison.Ordinal) && vm.Draft == "Keep this draft", "Errors are visible and preserve the unsent draft");
         Require(fake.LastRequest!.Conversation!.Length == 5, "Failed and cancelled turns are excluded from context");
         fake.Failure = null;
-        vm.Close(); await vm.OpenAsync(AiEvidenceRegressionTests.Request());
-        Require(vm.Messages.Count == 8 && fake.Calls == 4, "Reopening the same context keeps the conversation without sending");
+        vm.MarkStale();
+        vm.Close(); await vm.OpenAsync(AiEvidenceRegressionTests.Request(), "Suggested explanation");
+        Require(vm.Messages.Count == 8 && vm.Draft == "Keep this draft" && fake.Calls == 4,
+            "Refreshing and explaining the same scope preserves the chat and unsent draft");
+        var oldReply = vm.Messages.Last();
+        var oldText = oldReply.Text;
+        vm.State = AiAnalysisState.Preparing;
+        vm.Cancel();
+        Require(oldReply.Text == oldText, "Canceling preparation must leave an older incomplete reply untouched");
+
+        var transcript = (ScrollViewer)panel.FindName("ResultsScroll");
+        oldReply.Text = string.Join('\n', Enumerable.Repeat("A long synthetic reply", 150));
+        await Until(() => transcript.ScrollableHeight > 800 && transcript.ScrollableHeight - transcript.VerticalOffset < 80,
+            "The live reply follows the transcript bottom");
+        transcript.ChangeView(null, transcript.ScrollableHeight - 500, null, true);
+        await Until(() => transcript.ScrollableHeight - transcript.VerticalOffset >= 499, "Scroll back into the reply");
+        var readOffset = transcript.VerticalOffset;
+        var previousHeight = transcript.ScrollableHeight;
+        oldReply.Text += "\n" + string.Join('\n', Enumerable.Repeat("More streamed text", 10));
+        await Until(() => transcript.ScrollableHeight > previousHeight, "The reply grows while scrolled up");
+        await Task.Delay(100);
+        Require(Math.Abs(transcript.VerticalOffset - readOffset) < 1, "Streaming must preserve a reader's scroll position");
         vm.NewChat();
         Require(vm.Messages.Count == 0 && vm.Draft == "" && fake.Calls == 4, "New chat clears only local conversation");
         vm.Draft = " "; Require(!send.IsEnabled, "Whitespace cannot be sent");

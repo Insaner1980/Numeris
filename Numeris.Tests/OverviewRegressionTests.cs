@@ -197,6 +197,8 @@ internal static class OverviewRegressionTests
                 INSERT INTO bing_rank_traffic VALUES ('https://knittoolsapp.com/','2026-10-04',8,100,'{}','2026-10-07');
                 INSERT INTO bing_query_stats VALUES ('https://knittoolsapp.com/','knitting','/Date(1791072000000+0300)/',2,10,1,2,'{}','2026-10-06');
                 INSERT INTO bing_page_stats VALUES ('https://knittoolsapp.com/','https://knittoolsapp.com/','/Date(1791072000000)/',2,10,'{}','2026-10-06');
+                ALTER TABLE app_report_rows DROP COLUMN behavior;
+                DROP TABLE app_report_vault_cleanup;
                 PRAGMA user_version = 7;
                 UPDATE meta SET value='7' WHERE key='schema_version';
                 """);
@@ -207,7 +209,7 @@ internal static class OverviewRegressionTests
             Require(connection.ExecuteScalar<string>("SELECT date FROM bing_page_stats") == "2026-10-04", "Page history dates must be repaired");
             RunMigrations(connection);
             Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM bing_rank_traffic") == 1, "Migration must be idempotent");
-            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12, "Schema version must advance after date repair");
+            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 13, "Schema version must advance after date repair");
         }).GetAwaiter().GetResult();
     }
 

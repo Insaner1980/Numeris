@@ -17,12 +17,16 @@ namespace Numeris.Controls;
 
 public sealed partial class AiAnalysisPanel : UserControl
 {
+    private const double BottomTolerance = 80;
+    private bool _followReply = true;
     public AiAnalysisViewModel? ViewModel { get; private set; }
     public event EventHandler? CloseRequested;
     public AiAnalysisPanel()
     {
         InitializeComponent();
         SizeChanged += (_, _) => ContentGrid.Padding = new Thickness(ActualWidth <= 400 ? 16 : 24);
+        ResultsScroll.ViewChanging += (_, e) =>
+            _followReply = ResultsScroll.ScrollableHeight - e.FinalView.VerticalOffset <= BottomTolerance;
     }
     public void Attach(AiAnalysisViewModel viewModel)
     {
@@ -42,6 +46,7 @@ public sealed partial class AiAnalysisPanel : UserControl
             vm.Messages.CollectionChanged -= MessagesChanged;
         }
         ViewModel = null;
+        _followReply = true;
         MessagesPanel.Children.Clear();
     }
     public void FocusPanel() => QuestionBox.Focus(FocusState.Programmatic);
@@ -53,6 +58,7 @@ public sealed partial class AiAnalysisPanel : UserControl
             foreach (AiChatMessage message in e.NewItems) AddMessage(message);
         else RebuildMessages();
         WelcomeText.Visibility = ViewModel?.Messages.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        _followReply = true;
         ScrollToReply();
     }
     private void RebuildMessages()
@@ -67,11 +73,14 @@ public sealed partial class AiAnalysisPanel : UserControl
         section.Children.Add(new TextBlock { Text = message.Role == "user" ? "You" : "Numeris", Style = ThemeResources.Style("MetaTextStyle") });
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, Style = ThemeResources.Style("BodyTextStyle") };
         text.SetBinding(TextBlock.TextProperty, new Binding { Source = message, Path = new PropertyPath(nameof(AiChatMessage.Text)), Mode = BindingMode.OneWay });
-        text.SizeChanged += (_, _) => { if (ResultsScroll.ScrollableHeight - ResultsScroll.VerticalOffset < text.ActualHeight + 80) ScrollToReply(); };
+        text.SizeChanged += (_, _) => { if (_followReply) ScrollToReply(); };
         section.Children.Add(text);
         MessagesPanel.Children.Add(section);
     }
-    private void ScrollToReply() => DispatcherQueue.TryEnqueue(() => ResultsScroll.ChangeView(null, ResultsScroll.ScrollableHeight, null, true));
+    private void ScrollToReply() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_followReply) ResultsScroll.ChangeView(null, ResultsScroll.ScrollableHeight, null, true);
+    });
     private void Render()
     {
         if (ViewModel is not { } vm) return;

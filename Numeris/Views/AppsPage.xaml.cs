@@ -165,6 +165,7 @@ public sealed partial class AppsPage : Page
         ReportTitle.Text = report.Title;
         ReportLimitation.Text = report.Limitation;
         ReadDocumentation.NavigateUri = new Uri(report.Documentation);
+        HideDetail();
         ReportRows.ItemsSource = null;
         ReportEmpty.Visibility = Visibility.Collapsed;
         PreviousPage.IsEnabled = NextPage.IsEnabled = false;

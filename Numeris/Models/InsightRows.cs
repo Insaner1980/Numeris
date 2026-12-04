@@ -34,7 +34,8 @@ public sealed record InsightCard(
     string NextStep,
     InsightSeverity Severity,
     int Priority,
-    InsightTarget Target)
+    InsightTarget Target,
+    string? PagePath = null)
 {
     public string SeverityText => Severity.ToString();
 }

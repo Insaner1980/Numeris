@@ -53,6 +53,10 @@ internal static class AiAnalysisRegressionTests
         AiRunResult Send(AiChatTurn[] turns) => service.ChatAsync(request, turns, new Progress<string>(), default).GetAwaiter().GetResult();
         Require(Send([new("user", "Hello")]).State == AiAnalysisState.Disabled && fake.Calls == 0, "Chat respects disabled settings");
         store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true), DailyLimit: 1)).GetAwaiter().GetResult();
+        Require(Send([new("user", "Hello")]).State == AiAnalysisState.Disabled && fake.Calls == 0,
+            "Legacy report consent cannot authorize the first chat send");
+        store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true,
+            ChatConsentVersion: AiPrivacyPolicy.CurrentChatConsentVersion), DailyLimit: 1)).GetAwaiter().GetResult();
         Require(Send([new("system", "Elevated message")]).State == AiAnalysisState.Failed && fake.Calls == 0, "Invalid conversation is rejected before a reservation or request");
         request = request with { Scope = request.Scope with { Domains = [] } };
         var result = Send([new("user", "just testing")]);
@@ -61,7 +65,8 @@ internal static class AiAnalysisRegressionTests
         var state = store.LoadAsync().GetAwaiter().GetResult();
         Require(state.Usage.Length == 1 && state.Usage[0].Sent && state.Results.Length == 0, "One chat send reserves one attempt without persisting conversation text");
         Require(Send([new("user", "Again")]).State == AiAnalysisState.BudgetBlocked && fake.Calls == 1, "Chat enforces the durable daily limit");
-        store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true))).GetAwaiter().GetResult();
+        store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true,
+            ChatConsentVersion: AiPrivacyPolicy.CurrentChatConsentVersion))).GetAwaiter().GetResult();
         using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             Require(Send([new("user", "Again")]).State == AiAnalysisState.Failed && fake.Calls == 1, "Unwritable usage storage blocks chat sending");
         fake.Delay = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -157,6 +162,8 @@ internal static class AiAnalysisRegressionTests
         Require(fake.Calls == 4 && store.LoadAsync().GetAwaiter().GetResult().Usage.Length == 4, "Explicit retry counts separately from the uncertain prior attempt");
         fake.Failure = null;
         fake.Delay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true,
+            ChatConsentVersion: AiPrivacyPolicy.CurrentChatConsentVersion))).GetAwaiter().GetResult();
         using var vm = new Numeris.ViewModels.AiAnalysisViewModel(service);
         vm.OpenAsync(request).GetAwaiter().GetResult();
         vm.Draft = "First question";

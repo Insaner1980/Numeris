@@ -24,6 +24,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
     GoogleOAuthFlow flow, GoogleOAuthClient oauth, AppReportingClients clients)
 {
     private const string Snapshot = "snapshot";
+    internal const string DisconnectCleanupPending = "Disconnected. Windows could not remove all saved credentials. Use Disconnect to retry cleanup.";
     private readonly record struct RefreshWindow(Period Period, bool History, DateTimeOffset Now)
     {
         public bool FullHistory => History || Period == Period.All;
@@ -62,8 +63,8 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
                 tokens = await AuthorizeGoogleAsync(source, configuration, secret, openBrowser);
             }
             var status = await VerifyAsync(source, configuration, tokens?.AccessToken ?? secret, ct);
-            if (!status.Verified && previous?.Connected == true)
-                return status.Message + " The earlier grant is still saved.";
+            if (!status.Verified)
+                return previous?.Connected == true ? status.Message + " The earlier grant is still saved." : status.Message;
             var epoch = Guid.NewGuid().ToString("N");
             try
             {
@@ -77,12 +78,8 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
                 throw;
             }
             Cancel(source);
-            if (previous is not null)
-            {
-                try { vault.RemoveAppReportSecrets(source, previous.Epoch); }
-                catch { return status.Message + " Windows could not remove the superseded credential."; }
-            }
-            return status.Message;
+            return await CleanVaultAsync(source) ? status.Message
+                : status.Message + " Windows could not remove all superseded credentials.";
         }
         finally { gate.Release(); }
     }
@@ -110,12 +107,26 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
         try
         {
             var binding = await repository.GetBindingAsync(source, ct);
-            if (binding is null) return;
-            await repository.SetBindingAsync(source, binding.Configuration, connected: false, ct: ct);
-            Cancel(source);
-            vault.RemoveAppReportSecrets(source, binding.Epoch);
+            if (binding is { Connected: true })
+            {
+                await repository.SetBindingAsync(source, binding.Configuration, connected: false, ct: ct);
+                Cancel(source);
+            }
+            if (!await CleanVaultAsync(source)) throw new InvalidOperationException(DisconnectCleanupPending);
         }
         finally { gate.Release(); }
+    }
+
+    private async Task<bool> CleanVaultAsync(AppReportSource source)
+    {
+        var complete = true;
+        foreach (var account in await repository.ReadVaultCleanupAsync(source, CancellationToken.None))
+        {
+            try { vault.RemoveAppReportSecrets(source, account); }
+            catch { complete = false; continue; }
+            await repository.CompleteVaultCleanupAsync(source, account);
+        }
+        return complete;
     }
 
     public async Task<string> RefreshAsync(AppReportSource source, Period period, bool history,
@@ -134,7 +145,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
                 && report.Access is AppReportAccess.Api or AppReportAccess.Export).ToArray();
             string token;
             try { token = await TokenAsync(binding, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+            catch (Exception ex) when (CanRecordFailure(ex, ct))
             {
                 var message = await RecordAuthorizationFailureAsync(binding, reports, ex, ct).ConfigureAwait(false);
                 return message;
@@ -203,7 +214,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             await repository.ClearAttemptAsync(binding, report.Key, "storage", ct).ConfigureAwait(false);
             return true;
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+        catch (Exception ex) when (CanRecordFailure(ex, ct))
         {
             var write = await repository.BeginAsync(binding, report.Key, "storage", ct: ct).ConfigureAwait(false);
             await RecordFailureAsync(write, ex).ConfigureAwait(false);
@@ -262,8 +273,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             ct = operation.Token;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             var file = PlayReportFile.Open(Path.GetFileName(path), stream);
-            var binding = await repository.GetBindingAsync(AppReportSource.Play, ct).ConfigureAwait(false)
-                ?? await repository.SetBindingAsync(AppReportSource.Play, new(), connected: false, ct: ct).ConfigureAwait(false);
+            var binding = await repository.GetOrCreateBindingAsync(AppReportSource.Play, new(), ct).ConfigureAwait(false);
             await ImportAsync(binding, file, ct).ConfigureAwait(false);
             return $"Imported {file.Report.Title}.";
         }
@@ -279,9 +289,8 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             ct = operation.Token;
             using var contents = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             var file = new PostHogEventFile(contents);
-            var binding = await repository.GetBindingAsync(AppReportSource.PostHog, ct).ConfigureAwait(false)
-                ?? await repository.SetBindingAsync(AppReportSource.PostHog, new(Project: AppReportCatalog.PostHogProject),
-                    connected: false, ct: ct).ConfigureAwait(false);
+            var binding = await repository.GetOrCreateBindingAsync(AppReportSource.PostHog,
+                new(Project: AppReportCatalog.PostHogProject), ct).ConfigureAwait(false);
             var scope = "import:" + file.Digest;
             const string report = AppReportCatalog.Events;
             var existing = await repository.GetPartsAsync(binding.Source, report, ct).ConfigureAwait(false);
@@ -296,7 +305,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
                 await repository.CompleteAsync(write, null, null, file.Digest, ct).ConfigureAwait(false);
                 return "Imported KnitTools PostHog events. File coverage is partial.";
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+            catch (Exception ex) when (CanRecordFailure(ex, ct))
             {
                 await RecordFailureAsync(write, ex).ConfigureAwait(false);
                 throw;
@@ -344,22 +353,20 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
         if (window.FullHistory)
         {
             try { start = await clients.PostHog.FirstDayAsync(token, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+            catch (Exception ex) when (CanRecordFailure(ex, ct))
             {
                 var write = await repository.BeginAsync(binding, AppReportCatalog.Events, "history", ct: ct).ConfigureAwait(false);
                 await RecordFailureAsync(write, ex).ConfigureAwait(false);
                 return (0, 1);
             }
-        }
-        if (start is null)
-        {
             await StoreAsync(binding, AppReportCatalog.Events, "history", default, _ => Task.CompletedTask, ct).ConfigureAwait(false);
-            return (1, 0);
         }
+        if (start is null) return (1, 0);
         var successes = 0;
         var failures = 0;
         var cached = await repository.GetPartsAsync(binding.Source, AppReportCatalog.Events, ct).ConfigureAwait(false);
-        var complete = cached.Where(part => part.Succeeded is not null).Select(part => part.Scope).ToHashSet(StringComparer.Ordinal);
+        var complete = cached.Where(part => part.Succeeded is not null && part.FromDay == part.Scope && part.ThroughDay == part.Scope)
+            .Select(part => part.Scope).ToHashSet(StringComparer.Ordinal);
         for (var day = start.Value; day <= today; day = day.AddDays(1))
         {
             var key = AppReportPeriod.Format(day);
@@ -402,7 +409,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             if (tables is not null && window.FullHistory)
                 first = await clients.BigQuery.GetFirstDayAsync(binding.Configuration, tables, token, budget, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+        catch (Exception ex) when (CanRecordFailure(ex, ct))
         {
             var failure = await repository.BeginAsync(binding, report.Key, "discovery", ct: ct).ConfigureAwait(false);
             await RecordFailureAsync(failure, ex).ConfigureAwait(false);
@@ -439,7 +446,8 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             var start = cached.ContainsKey(key) ? month : requestedStart;
             progress?.Report($"Reading {report.Title}, {Helpers.DisplayFormat.Date(key)}…");
             var through = until > today ? today.AddDays(-1) : until.AddDays(-1);
-            if (!await StoreAsync(binding, report.Key, key, (AppReportPeriod.Format(start), AppReportPeriod.Format(through)),
+            var coverage = through >= start ? (AppReportPeriod.Format(start), AppReportPeriod.Format(through)) : default;
+            if (!await StoreAsync(binding, report.Key, key, coverage,
                 write => StagePagesAsync(write, clients.BigQuery.ReadAsync(binding.Configuration, tables, start, until, query.Token, query.Budget, ct), ct),
                 ct).ConfigureAwait(false)) return false;
         }
@@ -462,7 +470,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
                 retainActiveRows: report.Key is "play.reviews" or "play.voided").ConfigureAwait(false);
         DateOnly? latest;
         try { latest = await clients.Play.GetLatestEndAsync(report, token, ct).ConfigureAwait(false); }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+        catch (Exception ex) when (CanRecordFailure(ex, ct))
         {
             var failed = await repository.BeginAsync(binding, report.Key, "freshness", ct: ct).ConfigureAwait(false);
             await RecordFailureAsync(failed, ex).ConfigureAwait(false);
@@ -540,7 +548,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             }
             await repository.CompleteAsync(write, first, last, file.Revision, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+        catch (Exception ex) when (CanRecordFailure(ex, ct))
         {
             await RecordFailureAsync(write, ex).ConfigureAwait(false);
             throw;
@@ -554,9 +562,10 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
         if (current == file.Revision) return false;
         var previousGeneration = current?.Split(':') is { Length: 2 } revision && long.TryParse(revision[0], out var old) ? old : 0;
         var incomingGeneration = file.Revision.Split(':') is { Length: 2 } incoming && long.TryParse(incoming[0], out var recent) ? recent : 0;
+        var digest = file.Revision[(file.Revision.LastIndexOf(':') + 1)..];
+        if (incomingGeneration == 0 && current?.EndsWith(":" + digest, StringComparison.Ordinal) == true) return false;
         if (previousGeneration > 0 && incomingGeneration < previousGeneration)
             throw new InvalidDataException("A newer verified Play object is already stored for this month and breakdown.");
-        var digest = file.Revision[(file.Revision.LastIndexOf(':') + 1)..];
         if (incomingGeneration == 0 && await repository.HasFileRevisionAsync(binding, file.Report.Key, file.Scope, digest, ct).ConfigureAwait(false))
             throw new InvalidDataException("This Play file was already replaced by a newer import.");
         return true;
@@ -573,7 +582,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             await repository.CompleteAsync(write, coverage.First, coverage.Last, ct: ct).ConfigureAwait(false);
             return true;
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested && ex is not OperationCanceledException)
+        catch (Exception ex) when (CanRecordFailure(ex, ct))
         {
             await RecordFailureAsync(write, ex).ConfigureAwait(false);
             return false;
@@ -657,6 +666,9 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
         }
     }
 
+    private static bool CanRecordFailure(Exception error, CancellationToken ct)
+        => !ct.IsCancellationRequested && (error is not OperationCanceledException || error.InnerException is TimeoutException);
+
     internal static string SafeMessage(Exception error) => error switch
     {
         ApiRequestException { Provider: "Google OAuth", StatusCode: HttpStatusCode.Unauthorized } =>
@@ -666,6 +678,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             $"{api.Provider} access check failed (HTTP {(int)api.StatusCode}).",
         ApiRequestException api => $"Provider returned HTTP {(int)api.StatusCode}.",
         InvalidDataException invalid => invalid.Message,
+        TimeoutException or OperationCanceledException { InnerException: TimeoutException } => "The provider request timed out. Try again.",
         OperationCanceledException => "The report operation was canceled.",
         _ => "The report could not be loaded. Check the connection and try again.",
     };

@@ -48,10 +48,12 @@ internal sealed class PostHogEventFile
             var item = eventDocument.RootElement;
             if (Text(item, "team_id") != AppReportCatalog.PostHogProject)
                 throw new InvalidDataException("Each PostHog event must identify KnitTools project 274433 in team_id.");
-            if (!Guid.TryParse(Text(item, "uuid"), out var uuid) || Text(item, "event") is not { } name
+            var eventName = Get(item, "event");
+            var name = eventName.ValueKind == JsonValueKind.String ? eventName.GetString() : null;
+            if (!Guid.TryParse(Text(item, "uuid"), out var uuid) || string.IsNullOrWhiteSpace(name)
                 || !DateTimeOffset.TryParse(Text(item, "timestamp"), CultureInfo.InvariantCulture,
                     DateTimeStyles.AssumeUniversal, out var time))
-                throw new InvalidDataException("The PostHog export contains an invalid event identifier or timestamp.");
+                throw new InvalidDataException("The PostHog export contains an invalid event identifier, name or timestamp.");
             var properties = Get(item, "properties");
             if (properties.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("Each PostHog JSON Lines event must contain a properties object.");

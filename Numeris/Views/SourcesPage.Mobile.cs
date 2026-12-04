@@ -59,6 +59,7 @@ public sealed partial class SourcesPage
     private async Task ShowMobileSetupAsync(AppReportSource source, string tag)
     {
         var binding = await _mobile.LoadAsync(source);
+        var canDisconnect = binding?.Connected == true || await _mobile.HasPendingCleanupAsync(source);
         var isPostHog = source == AppReportSource.PostHog;
         var isFirebase = source == AppReportSource.Firebase;
         var configuration = binding?.Configuration ?? (isFirebase ? DefaultFirebaseConfiguration : new());
@@ -78,7 +79,7 @@ public sealed partial class SourcesPage
         var secret = new PasswordBox { Header = isPostHog ? "PostHog personal API key" : "Google OAuth client secret" };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var test = new Button { Content = "Test access" };
-        var disconnect = new Button { Content = "Disconnect", IsEnabled = binding?.Connected == true };
+        var disconnect = new Button { Content = "Disconnect", IsEnabled = canDisconnect };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { test, disconnect } };
         var content = new StackPanel
         {
@@ -117,12 +118,16 @@ public sealed partial class SourcesPage
             SetBusy(true);
             try
             {
-                await _mobile.DisconnectAsync(source);
+                if (!await _mobile.DisconnectAsync(source))
+                {
+                    status.Text = "Another connection action is still running.";
+                    return;
+                }
                 status.Text = "Disconnected. Previously cached reports are available.";
-                binding = null;
+                canDisconnect = false;
                 await LoadMobileAsync();
             }
-            catch (Exception ex) { status.Text = MobileMessage(ex); }
+            catch (Exception ex) { status.Text = MobileMessage(ex); await LoadMobileAsync(); }
             finally { SetBusy(false); }
         };
         dialog.PrimaryButtonClick += async (_, args) =>
@@ -157,7 +162,7 @@ public sealed partial class SourcesPage
         void SetBusy(bool busy)
         {
             test.IsEnabled = dialog.IsPrimaryButtonEnabled = !busy;
-            disconnect.IsEnabled = !busy && binding?.Connected == true;
+            disconnect.IsEnabled = !busy && canDisconnect;
         }
     }
 
@@ -171,6 +176,7 @@ public sealed partial class SourcesPage
     {
         TimeoutException => "Google sign-in timed out. Press Connect to try again.",
         InvalidOperationException and not ApiRequestException when error.Message == SignInBrowserUnavailable
+            || error.Message == AppReportingSyncService.DisconnectCleanupPending
             || error.Message.StartsWith("Enter ", StringComparison.Ordinal) => error.Message,
         _ => AppReportingSyncService.SafeMessage(error),
     };

@@ -118,6 +118,7 @@ Core-toteutuksen aiempi viimeistelysuunnitelma ja historialliset testitulokset o
 
 - Schema v11 removes retired Google Analytics connection metadata and all six report tables. Startup removes its two CredentialVault resources; other integrations and their data are preserved.
 - Desktop schema v12 adds the isolated KnitTools reporting cache. The existing Android transfer continues to write a schema-11 snapshot, and the MCP website allowlist supports both desktop schemas.
+- Desktop schema v13 separates publisher fields from the report preview and preserves pending vault cleanup across resets. MCP also opens v13 with the same website allowlist.
 - Schema v9 refreshes Cloudflare and Web Analytics breakdown caches as daily groups. It removes only the old overlapping period aggregates; daily totals, connection settings and credentials are preserved. Subsequent report refreshes refill the breakdowns, with each logical result committed in one transaction.
 
 - Build: `dotnet build C:\Dev\Numeris\Numeris.slnx` palauttaa `0 Error(s)`.

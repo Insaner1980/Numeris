@@ -7,7 +7,7 @@ namespace Numeris.Services.Database;
 
 internal static class Migrations
 {
-    internal const int CurrentSchemaVersion = 12;
+    internal const int CurrentSchemaVersion = 13;
 
     private const string SchemaSql = """
         CREATE TABLE IF NOT EXISTS cloudflare_traffic (
@@ -462,6 +462,14 @@ internal static class Migrations
             using var transaction = connection.BeginTransaction();
             ExecuteBatch(connection, AppReportingSchema.Sql, transaction);
             SetSchemaVersion(connection, 12, transaction);
+            transaction.Commit();
+        }
+
+        if (version < 13)
+        {
+            using var transaction = connection.BeginTransaction();
+            ExecuteBatch(connection, AppReportingSchema.V13, transaction);
+            SetSchemaVersion(connection, 13, transaction);
             transaction.Commit();
         }
 

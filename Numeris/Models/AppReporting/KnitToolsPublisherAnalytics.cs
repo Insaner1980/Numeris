@@ -16,7 +16,7 @@ public static class KnitToolsPublisherAnalytics
     public static IReadOnlyList<AppReportRow> Calculate(IReadOnlyList<AppUsageEvent> source, AppReportPeriod period,
         IReadOnlySet<string> days, DateTimeOffset cutoff, string version, string build)
     {
-        if (source.Count == 0 || days.Count == 0) return [];
+        if (source.Count == 0) return [];
         var events = source.DistinctBy(item => item.Id).Select(item => DateTimeOffset.TryParse(item.Timestamp,
                 CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? new Observed(item, time) : null)
             .OfType<Observed>().Where(item => item.Time < cutoff).OrderBy(item => item.Time).ToArray();
@@ -90,8 +90,9 @@ public static class KnitToolsPublisherAnalytics
             var price = window.FirstOrDefault(item => IsScreen(item, "onboarding_price"));
             var starter = window.FirstOrDefault(IsStarter);
             if (price is not null)
-                Increment(ready is not null && starter is not null && starter.Time <= ready.Time && ready.Time <= price.Time
-                    ? "Ready to Price after starter project" : "Price with no observed Ready before it");
+                Increment(ready is null || ready.Time > price.Time ? "Price with no observed Ready before it"
+                    : starter is null || starter.Time > ready.Time ? "Ready to Price without an observed starter before Ready"
+                    : "Ready to Price after starter project");
             if (window.Any(item => item.Event.Name == "onboarding skipped") && price is not null)
                 Increment("Explicit skip and observed Price");
         }

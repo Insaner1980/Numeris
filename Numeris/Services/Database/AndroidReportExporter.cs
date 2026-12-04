@@ -88,8 +88,8 @@ public sealed class AndroidReportExporter(SqliteDatabase database)
         {
             version.Transaction = sourceTransaction;
             version.CommandText = "PRAGMA user_version";
-            if (Convert.ToInt32(version.ExecuteScalar()) is not (11 or 12))
-                throw new InvalidOperationException("Android export supports desktop schemas 11 and 12.");
+            if (Convert.ToInt32(version.ExecuteScalar()) is not (11 or 12 or 13))
+                throw new InvalidOperationException("Android export supports desktop schemas 11 through 13.");
         }
         using var target = new SqliteConnection(new SqliteConnectionStringBuilder
         {

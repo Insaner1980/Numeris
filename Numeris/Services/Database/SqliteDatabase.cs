@@ -114,6 +114,8 @@ public sealed partial class SqliteDatabase : IDisposable
                 DELETE FROM bing_page_stats;
                 DELETE FROM bing_raw_items;
                 DELETE FROM app_report_parts;
+                INSERT OR IGNORE INTO app_report_vault_cleanup(source, account)
+                SELECT source, epoch FROM app_report_bindings WHERE connected=1;
                 UPDATE app_report_bindings SET connected = 0, epoch = lower(hex(randomblob(16)));
                 UPDATE connections SET status = 'disconnected', last_sync = NULL;
                 """;

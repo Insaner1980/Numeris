@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -8,6 +9,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Dapper;
 using Numeris.Models;
 using Numeris.Models.AppReporting;
 using Numeris.Services.Api;
@@ -24,6 +26,12 @@ internal static partial class AppsReportingRegressionTests
     {
         var deny = false;
         var emptyHistory = false;
+        var denyHistory = false;
+        var timeout = false;
+        var oldDay = DateTimeOffset.UtcNow.AddDays(-9);
+        var eventReads = 0;
+        var failVaultRemoval = true;
+        var vaultDeletes = new List<(string Resource, string Account)>();
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         var hold = false;
@@ -34,6 +42,7 @@ internal static partial class AppsReportingRegressionTests
                 "Only the configured PostHog endpoint receives the source key");
             if (uri.AbsolutePath.EndsWith("/actions/", StringComparison.Ordinal))
             {
+                if (timeout) throw new TaskCanceledException("Fixture deadline", new TimeoutException());
                 if (hold)
                 {
                     waiting.SetResult();
@@ -44,8 +53,15 @@ internal static partial class AppsReportingRegressionTests
             var sql = await request.Content!.ReadAsStringAsync();
             if (sql.Contains("SELECT 1", StringComparison.Ordinal)) return Json("""{"results":[[1]]}""");
             if (sql.Contains("min(timestamp)", StringComparison.Ordinal))
-                return emptyHistory ? Json("""{"results":[]}""") : Json($$"""{"results":[["{{DateTimeOffset.UtcNow:O}}"]]}""");
+                return denyHistory ? new(HttpStatusCode.Forbidden)
+                    : emptyHistory ? Json("""{"results":[]}""") : Json($$"""{"results":[["{{oldDay:O}}"]]}""");
+            eventReads++;
             return Json("""{"results":[]}""");
+        }, beforeVaultDelete: (resource, account) =>
+        {
+            vaultDeletes.Add((resource, account));
+            if (failVaultRemoval && resource.EndsWith(".Key", StringComparison.Ordinal))
+                throw new IOException("Synthetic vault removal failure");
         });
         var sync = fixture.Sync;
         const AppReportSource source = AppReportSource.PostHog;
@@ -76,15 +92,45 @@ internal static partial class AppsReportingRegressionTests
         Require((await fixture.ReadAsync(key)).Rows.Single().Id == "action1",
             "Cancellation must preserve the previous generation");
         hold = false;
+        timeout = true;
+        await sync.RefreshAsync(source, Period.Last7Days, false, key, null);
+        Require((await fixture.Repository.GetPartsAsync(source, key)).Single().Outcome == AppReportOutcome.Failed,
+            "A provider deadline must be recorded as a failure");
+        timeout = false;
+        denyHistory = true;
         await sync.RefreshAsync(source, Period.All, true, AppReportCatalog.Events, null);
+        denyHistory = false;
+        var oldScope = AppReportPeriod.Format(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(oldDay,
+            TimeZoneInfo.FindSystemTimeZoneById(AppReportCatalog.Helsinki)).DateTime));
+        var activeBinding = (await fixture.Repository.GetBindingAsync(source))!;
+        var partial = await fixture.Repository.BeginAsync(activeBinding, AppReportCatalog.Events, oldScope);
+        await fixture.Repository.CompleteAsync(partial, oldScope, null);
+        await sync.RefreshAsync(source, Period.All, true, AppReportCatalog.Events, null);
+        var history = await fixture.Repository.GetPartsAsync(source, AppReportCatalog.Events);
+        Require(eventReads >= 10 && history.Any(part => part.Scope == oldScope && part.ThroughDay == oldScope),
+            "A partial older day must be read again during full history refresh");
+        Require(!history.Any(part => part.Scope == "history" && part.Outcome == AppReportOutcome.Denied),
+            "Successful nonempty discovery must remove the earlier history failure");
         emptyHistory = true;
         await sync.RefreshAsync(source, Period.All, true, AppReportCatalog.Events, null);
         Require((await fixture.Repository.GetPartsAsync(source, AppReportCatalog.Events))
             .Any(part => part.Scope == "history" && part.Outcome == AppReportOutcome.Succeeded),
             "Successful discovery of empty history must be recorded");
+        try
+        {
+            await sync.DisconnectAsync(source);
+            throw new Exception("A failed vault removal must be reported");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith("Disconnected.", StringComparison.Ordinal)) { }
+        Require(vaultDeletes.Any(attempt => attempt.Account == activeBinding.Epoch
+                && attempt.Resource.EndsWith(".RefreshToken", StringComparison.Ordinal))
+            && (await fixture.Repository.ReadVaultCleanupAsync(source, CancellationToken.None)).Contains(activeBinding.Epoch),
+            "A failed key removal must still attempt refresh cleanup and preserve the original account for retry");
+        failVaultRemoval = false;
         await sync.DisconnectAsync(source);
         Require((await fixture.Repository.GetBindingAsync(source))?.Connected == false
-            && (await fixture.ReadAsync(key)).Rows.Single().Id == "action1",
+            && (await fixture.ReadAsync(key)).Rows.Single().Id == "action1"
+            && (await fixture.Repository.ReadVaultCleanupAsync(source, CancellationToken.None)).Count == 0,
             "Disconnecting must keep locally cached reports");
     }
 
@@ -199,9 +245,11 @@ internal static partial class AppsReportingRegressionTests
             Require(row.Day == "2026-01-03" && row.Version == "1", "Imported events must use Helsinki dates and preserve version");
             Require((await fixture.Sync.ImportPostHogAsync(postHog)).Contains("already cached", StringComparison.Ordinal),
                 "The same JSON Lines file must not create another import");
-            await File.AppendAllTextAsync(postHog, "\n{bad-json}");
+            var stagedEvents = Enumerable.Range(2, 500).Select(index =>
+                $$$"""{"team_id":274433,"uuid":"00000000-0000-0000-0000-{{{index:D12}}}","event":"app opened","timestamp":"2026-01-02T22:30:00Z","properties":{}}""");
+            await File.AppendAllTextAsync(postHog, "\n" + string.Join('\n', stagedEvents) + "\n{bad-json}");
             await RejectImportAsync(() => fixture.Sync.ImportPostHogAsync(postHog));
-            Require((await fixture.ReadAsync(AppReportCatalog.Events)).Rows.Count == 1,
+            Require((await fixture.ReadAsync(AppReportCatalog.Events)).Rows.Single().Id == row.Id,
                 "A damaged import must leave the previous report intact");
 
             var play = Path.Combine(directory.FullName, "salesreport_202601.zip");
@@ -214,9 +262,22 @@ internal static partial class AppsReportingRegressionTests
             await fixture.Sync.ImportPlayAsync(play);
             Require((await fixture.ReadAsync("play.sales")).Rows.Single() is { Amount: 4.125m, Unit: "EUR" },
                 "A supported ZIP must preserve the exact amount and its currency");
+            var generation = await fixture.PlaySalesGenerationAsync();
             await fixture.Sync.ImportPlayAsync(play);
-            Require((await fixture.Repository.GetPartsAsync(AppReportSource.Play, "play.sales")).Count == 1,
+            Require((await fixture.Repository.GetPartsAsync(AppReportSource.Play, "play.sales")).Count == 1
+                && await fixture.PlaySalesGenerationAsync() == generation,
                 "An identical monthly import must retain a single active scope");
+            File.Delete(play);
+            using (var archive = ZipFile.Open(play, ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(archive.CreateEntry("sales.csv").Open());
+                await writer.WriteAsync("Order Number,Package ID,Order Charged Date,Charged Amount,Currency of Sale\n"
+                    + "foreign-order,com.example.other,2026-01-02,4.125,EUR\n");
+            }
+            await RejectImportAsync(() => fixture.Sync.ImportPlayAsync(play));
+            Require(await fixture.PlaySalesGenerationAsync() == generation, "A foreign Play report must not replace the active file");
+            await fixture.BindAsync(AppReportSource.Play, new(Bucket: "pubsite_prod_fixture"));
+            Require((await fixture.ReadAsync("play.sales")).Rows.Count == 1, "Adding a bucket must retain offline Play imports");
         }
         finally
         {
@@ -262,6 +323,8 @@ internal static partial class AppsReportingRegressionTests
         await sync.RefreshAsync(source, Period.All, true, report, null);
         Require(queryRuns == 2 && (await fixture.ReadAsync(report)).Rows.Single().Id == "export-event",
             "An explicit export load must discover the partition, verify its query budget and cache the event");
+        Require((await fixture.Repository.GetPartsAsync(source, report)).Any(part => part.FromDay is null && part.ThroughDay is null),
+            "An export containing today's rows alone cannot claim any complete days");
         tooExpensive = true;
         var result = await sync.RefreshAsync(source, Period.Last7Days, false, report, null);
         Require(queryRuns == 2 && result.Contains("require attention", StringComparison.Ordinal)
@@ -301,7 +364,10 @@ internal static partial class AppsReportingRegressionTests
         var row = root.GetProperty("query").GetString()!.Contains("MIN(partition_id)", StringComparison.Ordinal)
             ? $$"""{"f":[{"v":"{{date.Replace("-", "", StringComparison.Ordinal)}}"}]}"""
             : $$"""{"f":[{"v":"export-event"},{"v":"{{date}} 00:00:00"},{"v":"NON_FATAL"},{"v":"{\"bundle_identifier\":\"com.finnvek.knittools\"}"}]}""";
-        return Json($$$"""{"jobReference":{"jobId":"fixture-job","projectId":"fixture-billing","location":"EU"},"jobComplete":true,"rows":[{{{row}}}]}""");
+        var maximum = long.Parse(root.GetProperty("maximumBytesBilled").GetString()!, CultureInfo.InvariantCulture);
+        Require(maximum == (runs == 1 ? 128 : 108) * 1024L * 1024,
+            "A completed job must charge its billed bytes to the cumulative reservation");
+        return Json($$$"""{"jobReference":{"jobId":"fixture-job","projectId":"fixture-billing","location":"EU"},"jobComplete":true,"totalBytesBilled":"20971520","rows":[{{{row}}}]}""");
     }
 
     private static HttpResponseMessage FirebaseReportResponse(string path, string resource)
@@ -328,14 +394,15 @@ internal static partial class AppsReportingRegressionTests
         public AppReportingRepository Repository { get; }
         public AppReportingSyncService Sync { get; }
 
-        public ReportingFixture(Func<HttpRequestMessage, Task<HttpResponseMessage>> send, bool google = false)
+        public ReportingFixture(Func<HttpRequestMessage, Task<HttpResponseMessage>> send, bool google = false,
+            Action<string, string>? beforeVaultDelete = null)
         {
             _http = new HttpClient(new SyntheticHandler(send));
             Repository = new(_database);
             var http = new AppReportHttp(_http);
             var oauth = new GoogleOAuthClient(_http);
             var vault = google ? CredentialVaultRegressionTests.CreateVault((_, _) => "fixture-oauth")
-                : CredentialVaultRegressionTests.CreateWritableVault();
+                : CredentialVaultRegressionTests.CreateWritableVault(beforeVaultDelete);
             Sync = new(Repository, vault, new(oauth), oauth,
                 new(new(http), new(http), new(http), new(http), new(http)));
         }
@@ -350,6 +417,9 @@ internal static partial class AppsReportingRegressionTests
             var report = AppReportCatalog.Reports.Single(report => report.Key == key);
             return Repository.ReadPageAsync(report, new(null, "2099-12-31"), "");
         }
+
+        public Task<string?> PlaySalesGenerationAsync() => _database.ReadAsync(connection =>
+            connection.ExecuteScalar<string>("SELECT active FROM app_report_parts WHERE report='play.sales'"));
 
         public void Dispose()
         {

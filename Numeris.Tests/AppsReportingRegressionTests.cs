@@ -27,6 +27,7 @@ internal static partial class AppsReportingRegressionTests
         connection.Open();
         Migrate(connection);
         connection.Execute("""
+            DROP TABLE IF EXISTS app_report_vault_cleanup;
             DROP TABLE IF EXISTS app_report_revisions;
             DROP TABLE IF EXISTS app_report_rows;
             DROP TABLE IF EXISTS app_report_parts;
@@ -38,9 +39,9 @@ internal static partial class AppsReportingRegressionTests
             """);
         Migrate(connection);
         Migrate(connection);
-        Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12
-            && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key='schema_version'") == "12",
-            "Both desktop schema markers must advance to 12");
+        Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 13
+            && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key='schema_version'") == "13",
+            "Both desktop schema markers must advance to 13");
         Require(connection.ExecuteScalar<int>("SELECT unique_visitors FROM cloudflare_traffic") == 7
             && connection.ExecuteScalar<int>("SELECT COUNT(*) FROM app_report_rows") == 0,
             "The upgrade must preserve website reports and initialize an empty app cache");
@@ -112,9 +113,12 @@ internal static partial class AppsReportingRegressionTests
         Require(part.Outcome == AppReportOutcome.Denied && part.Succeeded is not null
             && (await repository.ReadPageAsync(report, full, "")).Rows.Any(row => row.Id == "original"),
             "A newer failed generation and a retained complete result must coexist");
+        Require(await database.ReadAsync(c => c.ExecuteScalar<int>(
+            "SELECT COUNT(*) FROM app_report_rows WHERE generation=@Generation", new { interrupted.Generation })) == 0,
+            "A failed staging generation must be reclaimed");
         await repository.SetBindingAsync(AppReportSource.PostHog, new(Project: "synthetic"), false);
         Require((await repository.ReadPageAsync(report, full, "")).Rows.Count == 4, "Disconnect must preserve cache");
-        await repository.SetBindingAsync(AppReportSource.PostHog, new(Project: "different project"), true);
+        var newBinding = await repository.SetBindingAsync(AppReportSource.PostHog, new(Project: "different project"), true);
         Require((await repository.ReadPageAsync(report, full, "")).Rows.Count == 0, "Different project must not see old cached rows");
         try
         {
@@ -122,7 +126,37 @@ internal static partial class AppsReportingRegressionTests
             throw new InvalidOperationException("A previous connection cannot activate staged data");
         }
         catch (OperationCanceledException) { }
+        var behavior = await repository.BeginAsync(newBinding, report.Key, "import:behavior");
+        var longPreview = JsonSerializer.Serialize(new { properties = new Dictionary<string, string>
+        {
+            ["$screen_name"] = "onboarding_ready", ["path"] = "guided", ["unused"] = new('x', 50_000),
+        } });
+        await repository.StageAsync(behavior,
+            [new("long-preview", "$screen", longPreview, "2024-10-28", "2024-10-28T07:00:00Z", Subject: "fixture", Version: "1", Build: "2"),
+             new("redacted", "app opened", """{"nested":{"Key":"access_token","Value":"FIXTURE_NAMED_VALUE"}}""",
+                "2024-10-28", Version: "Bearer FIXTURE_COLUMN_VALUE")], null);
+        await repository.CompleteAsync(behavior, null, null);
+        var observations = await repository.ReadBehaviorAsync("1", "2", full.ThroughDay, CancellationToken.None);
+        Require(observations.Single() is { Screen: "onboarding_ready", Path: "guided" },
+            "Truncating the details preview must preserve publisher fields");
+        var safeRows = (await repository.ReadPageAsync(report, full, "")).Rows;
+        Require(safeRows.Single(row => row.Id == "long-preview").Details.Length <= RawJsonStoragePolicy.MaxDetailsJsonChars,
+            "Independent analytics fields must not expand the details preview");
+        var safeRow = safeRows.Single(row => row.Id == "redacted");
+        Require(safeRow.Version == "Bearer [redacted]" && !safeRow.Details.Contains("FIXTURE_NAMED_VALUE", StringComparison.Ordinal)
+            && await database.ReadAsync(c => c.ExecuteScalar<int>("""
+                SELECT COUNT(*) FROM app_report_rows WHERE instr(version, 'FIXTURE_COLUMN_VALUE')>0 OR instr(details, 'FIXTURE_NAMED_VALUE')>0
+                """)) == 0, "Named values and extracted columns must both be sanitized before storage");
         var play = await repository.SetBindingAsync(AppReportSource.Play, new(), true);
+        Require(await repository.GetOrCreateBindingAsync(AppReportSource.Play, new(), CancellationToken.None) == play,
+            "Import initialization must preserve a connection that already exists");
+        var firebase = await repository.SetBindingAsync(AppReportSource.Firebase, new(Project: "fixture"), true);
+        var interval = AppReportCatalog.FirebaseReport("projects/fixture/apps/fixture/reports/crashFreeSessions", "Crash-free sessions")!;
+        var intervalWrite = await repository.BeginAsync(firebase, interval.Key, "days:7");
+        await repository.StageAsync(intervalWrite, [new("snapshot", "Crash-free sessions", "{}", "2026-10-01")], null);
+        await repository.CompleteAsync(intervalWrite, "2026-10-01", "2026-10-07");
+        Require((await repository.ReadPageAsync(interval, new("2026-10-02", "2026-10-08"), "", new(Scope: "days:7")))
+            .Rows.SingleOrDefault()?.Id == "snapshot", "Cached interval rows must remain visible after the rolling period advances");
         var reviews = AppReportCatalog.Reports.Single(item => item.Key == "play.reviews");
         var recent = await repository.BeginAsync(play, reviews.Key, "snapshot");
         await repository.StageAsync(recent, [new("older", "Older review", "{}", "2026-10-01"),
@@ -135,6 +169,9 @@ internal static partial class AppsReportingRegressionTests
         Require(retainedReviews.Count == 2 && retainedReviews[0].Title == "Latest edit" && retainedReviews[1].Id == "older",
             "Rolling Publisher windows must retain old reviews and merge updated ones by identity");
         database.ClearAllData();
+        Require((await repository.ReadVaultCleanupAsync(AppReportSource.Play, CancellationToken.None)).Contains(play.Epoch)
+            && (await repository.GetBindingAsync(AppReportSource.Play)) is { Connected: false } cleared && cleared.Epoch != play.Epoch,
+            "A data reset must retain retired vault accounts while invalidating their writes");
         Require(await database.ReadAsync(c => c.ExecuteScalar<int>("SELECT COUNT(*) FROM app_report_rows")) == 0,
             "Existing data reset must clear completed and staged app rows");
     }
@@ -158,6 +195,9 @@ internal static partial class AppsReportingRegressionTests
             throw new InvalidOperationException("A file name alone cannot establish package ownership");
         }
         catch (InvalidDataException) { }
+        using var installs = new MemoryStream(Encoding.UTF8.GetBytes("Date,Package Name,Daily Device Installs\n"));
+        Require(PlayReportFile.Open("Installs_com.finnvek.knittools_202610_country.csv", installs).Report.Key == "play.installs",
+            "Case-insensitive Play names must select the same report");
     }
 
     public static void PostHogHttp() => PostHogHttpAsync().GetAwaiter().GetResult();
@@ -235,6 +275,15 @@ internal static partial class AppsReportingRegressionTests
         Require(!KnitToolsPublisherAnalytics.Calculate(events, period, days, cutoff.AddDays(-1), "1", "2")
                 .Any(row => row.Title == "Meaningful action on Helsinki day 7"),
             "A cohort with an unfinished local day 7 has no retention rate yet");
+        var imported = events.Where(item => item.Id != "project").Concat([
+            E("ready", "$screen", "2026-10-24T21:24:30Z", "onboarding_ready"),
+            E("price", "$screen", "2026-10-24T21:25:30Z", "onboarding_price"),
+        ]).ToArray();
+        var observed = KnitToolsPublisherAnalytics.Calculate(imported, period, new HashSet<string>(), cutoff, "1", "2");
+        Require(observed.Any(row => row.Title == "Ready to Price without an observed starter before Ready")
+            && observed.Any(row => row.Title == "Day 7 follow-up still incomplete")
+            && !observed.Any(row => row.Title == "Meaningful action on Helsinki day 7"),
+            "Imported events remain visible without implying complete retention coverage or missing Ready");
     }
 
     public static void FirebaseHttp() => FirebaseHttpAsync().GetAwaiter().GetResult();

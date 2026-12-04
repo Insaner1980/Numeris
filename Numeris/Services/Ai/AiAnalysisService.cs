@@ -67,12 +67,14 @@ public sealed partial class AiAnalysisService : IDisposable
         }
     }
 
-    public async Task<AiRunResult> PrepareAsync(AiRequest request, CancellationToken ct)
+    public async Task<AiRunResult> PrepareAsync(AiRequest request, CancellationToken ct, bool forChat = false)
     {
         try
         {
             var state = await _store.LoadAsync(ct).ConfigureAwait(false);
             if (!state.Preferences.Enabled || !state.Preferences.Policy.ShareAggregates) return new(AiAnalysisState.Disabled, "Enable AI analysis and choose data sharing in AI settings.");
+            if (forChat && !state.Preferences.Policy.AllowsChat)
+                return new(AiAnalysisState.Disabled, "Approve conversation sharing in AI settings to use chat.");
             if (request.Feature == AiFeature.Question && string.IsNullOrWhiteSpace(request.Question) && request.PreparedIntent is null)
                 return new(AiAnalysisState.Ready, "Ask a question about the selected reports in your own words.");
             request = AiAnalysisPolicy.Normalize(request);

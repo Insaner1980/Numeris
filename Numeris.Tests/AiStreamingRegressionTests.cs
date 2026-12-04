@@ -46,11 +46,12 @@ internal static partial class AiStreamingRegressionTests
         await cancelled.Waiting.Task.WaitAsync(TimeSpan.FromSeconds(5)); cts.Cancel();
         try { await pending; throw new InvalidOperationException("Cancelled streaming request completed"); }
         catch (OperationCanceledException) { }
-        foreach (var code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests, HttpStatusCode.Redirect })
+        foreach (var (code, status) in new[] { (HttpStatusCode.Unauthorized, "unauthorized"),
+                     (HttpStatusCode.TooManyRequests, "rate_limited"), (HttpStatusCode.Redirect, "http_error") })
         {
             handler.Code = code; var before = handler.Calls;
             result = await client.GenerateAsync(request, "synthetic-stream-key", default);
-            Require(result.Status != "completed" && result.Text is null && handler.Calls == before + 1, "Chat HTTP errors never leak bodies or retry");
+            Require(result.Status == status && result.Text is null && handler.Calls == before + 1, "Chat HTTP errors never leak bodies or retry");
         }
         try
         {
@@ -73,6 +74,7 @@ internal static partial class AiStreamingRegressionTests
             var root = body.RootElement;
             Require(root.GetProperty("stream").GetBoolean() && !root.GetProperty("store").GetBoolean() && !root.TryGetProperty("tools", out _) && !root.TryGetProperty("previous_response_id", out _), "Chat streams without provider storage or tools");
             Require(root.GetProperty("input").GetArrayLength() == 4 && root.GetProperty("input")[2].GetProperty("role").GetString() == "assistant", "Conversation roles and prior assistant reply reach the wire");
+            if (Code != HttpStatusCode.OK) return new(Code) { Content = new StringContent("Synthetic private response body") };
             var content = new StreamContent(Source);
             content.Headers.ContentType = new("text/event-stream");
             return new(Code) { Content = content };

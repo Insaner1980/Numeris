@@ -9,7 +9,15 @@ public enum AiComparison { Comparable, Partial, MissingBaseline, NewActivity, No
 public sealed record AiScope(string[] Domains, string? PagePath, DateOnly Start, DateOnly End, DateOnly PreviousStart, DateOnly PreviousEnd);
 public sealed record AiRequest(AiFeature Feature, AiScope Scope, string? TargetMetric = null, string? FindingId = null,
     string? Question = null, string? PreparedIntent = null);
-public sealed record AiPrivacyPolicy(int Version = 1, bool ShareAggregates = false, bool QueryText = false, bool AuditText = false);
+public sealed record AiPrivacyPolicy(int Version = 1, bool ShareAggregates = false, bool QueryText = false, bool AuditText = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    int ChatConsentVersion = 0)
+{
+    public const int CurrentChatConsentVersion = 1;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AllowsChat => ShareAggregates && ChatConsentVersion == CurrentChatConsentVersion;
+}
 public sealed record AiPreferences(bool Enabled = false, string Model = "gpt-6-luna", AiPrivacyPolicy? Sharing = null,
     int DailyLimit = 20, decimal MonthlyUsdLimit = 5m, bool KeepResults = true)
 {

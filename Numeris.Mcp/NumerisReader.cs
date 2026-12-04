@@ -34,7 +34,7 @@ public sealed class NumerisReader(string databasePath)
             command.CommandText = "PRAGMA query_only=ON;";
             command.ExecuteNonQuery();
             command.CommandText = "PRAGMA user_version;";
-            if (Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) is not (11 or 12))
+            if (Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) is not (11 or 12 or 13))
                 throw new InvalidOperationException("Unsupported schema.");
             connection.CreateFunction<string?, string?>("numeris_domain", Domain, isDeterministic: true);
             connection.CreateFunction<string?, string?>("numeris_page", Page, isDeterministic: true);

@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Dapper;
 using Numeris.Models.AppReporting;
+using static Numeris.Services.Database.RawJsonStoragePolicy;
 
 namespace Numeris.Services.Database.Repositories;
 
@@ -29,6 +30,66 @@ public sealed class AppReportingRepository(SqliteDatabase database)
     public async Task<AppReportBinding> SetBindingAsync(AppReportSource source, AppSourceConfiguration configuration,
         bool connected, string? epoch = null, CancellationToken ct = default)
     {
+        var binding = CreateBinding(source, configuration, connected, epoch);
+        await database.WriteTransactionAsync((connection, transaction) =>
+        {
+            var previous = ReadBinding(connection, source, transaction);
+            if (previous is { Connected: true } && previous.Epoch != binding.Epoch)
+                connection.Execute("INSERT OR IGNORE INTO app_report_vault_cleanup(source, account) VALUES(@source, @account)",
+                    new { source = source.ToString(), account = previous.Epoch }, transaction);
+
+            connection.Execute(InsertBinding + """
+
+                ON CONFLICT(source) DO UPDATE SET identity=excluded.identity, epoch=excluded.epoch,
+                    configuration=excluded.configuration, connected=excluded.connected;
+                """, BindingParameters(binding), transaction);
+
+            if (source == AppReportSource.Play && previous is not null && previous.Configuration.Bucket.Length == 0
+                && configuration.Bucket.Length != 0)
+            {
+                // Only package-verified imports can exist in an empty-bucket monthly scope.
+                connection.Execute("""
+                    INSERT OR IGNORE INTO app_report_parts(source, binding, report, scope, active, outcome,
+                        attempted, succeeded, from_day, through_day, revision)
+                    SELECT source, @target, report, scope, active, 'Succeeded', succeeded, succeeded, from_day, through_day, revision
+                    FROM app_report_parts WHERE source='Play' AND binding=@offline AND scope LIKE 'monthly:%' AND active IS NOT NULL;
+
+                    INSERT OR IGNORE INTO app_report_rows(source, binding, report, scope, generation, row_id, day, timestamp,
+                        title, dimension, subject, version, build, verification, metric, amount, denominator, unit, details, behavior)
+                    SELECT r.source, @target, r.report, r.scope, r.generation, r.row_id, r.day, r.timestamp, r.title,
+                        r.dimension, r.subject, r.version, r.build, r.verification, r.metric, r.amount, r.denominator, r.unit, r.details, r.behavior
+                    FROM app_report_rows r JOIN app_report_parts p ON p.source=r.source AND p.report=r.report
+                        AND p.scope=r.scope AND p.binding=@target AND p.active=r.generation
+                    WHERE r.source='Play' AND r.binding=@offline AND r.scope LIKE 'monthly:%';
+
+                    INSERT OR IGNORE INTO app_report_revisions(source, binding, report, scope, content_hash)
+                    SELECT r.source, @target, r.report, r.scope, r.content_hash
+                    FROM app_report_revisions r JOIN app_report_parts o USING(source, binding, report, scope)
+                    JOIN app_report_parts p ON p.source=r.source AND p.report=r.report
+                        AND p.scope=r.scope AND p.binding=@target AND p.active=o.active
+                    WHERE r.source='Play' AND r.binding=@offline AND r.scope LIKE 'monthly:%';
+                    """, new { offline = previous.Identity, target = binding.Identity }, transaction);
+            }
+        }, ct).ConfigureAwait(false);
+        return binding;
+    }
+
+    public async Task<AppReportBinding> GetOrCreateBindingAsync(AppReportSource source, AppSourceConfiguration configuration,
+        CancellationToken ct)
+    {
+        var binding = CreateBinding(source, configuration, false, null);
+        await database.WriteTransactionAsync((connection, transaction) =>
+        {
+            var existing = ReadBinding(connection, source, transaction);
+            if (existing is not null) binding = existing;
+            else connection.Execute(InsertBinding, BindingParameters(binding), transaction);
+        }, ct).ConfigureAwait(false);
+        return binding;
+    }
+
+    private static AppReportBinding CreateBinding(AppReportSource source, AppSourceConfiguration configuration,
+        bool connected, string? epoch)
+    {
         var identifiers = source switch
         {
             AppReportSource.PostHog => new[] { configuration.Project },
@@ -38,31 +99,40 @@ public sealed class AppReportingRepository(SqliteDatabase database)
         };
         var identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             JsonSerializer.Serialize(new[] { AppReportCatalog.Package, source.ToString() }.Concat(identifiers)))));
-        var binding = new AppReportBinding(source, identity, epoch ?? Guid.NewGuid().ToString("N"), configuration, connected);
-        await database.WriteTransactionAsync((connection, transaction) => connection.Execute("""
-            INSERT INTO app_report_bindings(source, identity, epoch, package, configuration, connected)
-            VALUES (@source, @Identity, @Epoch, @package, @configuration, @Connected)
-            ON CONFLICT(source) DO UPDATE SET identity=excluded.identity, epoch=excluded.epoch,
-                configuration=excluded.configuration, connected=excluded.connected;
-            """, new
-        {
-            source = source.ToString(),
-            binding.Identity,
-            binding.Epoch,
-            binding.Connected,
-            package = AppReportCatalog.Package,
-            configuration = JsonSerializer.Serialize(configuration),
-        }, transaction), ct).ConfigureAwait(false);
-        return binding;
+        return new(source, identity, epoch ?? Guid.NewGuid().ToString("N"), configuration, connected);
     }
 
+    private const string InsertBinding = """
+        INSERT INTO app_report_bindings(source, identity, epoch, package, configuration, connected)
+        VALUES (@source, @Identity, @Epoch, @package, @configuration, @Connected)
+        """;
+
+    private static object BindingParameters(AppReportBinding binding) => new
+    {
+        source = binding.Source.ToString(), binding.Identity, binding.Epoch, binding.Connected,
+        package = AppReportCatalog.Package, configuration = JsonSerializer.Serialize(binding.Configuration),
+    };
+
     public Task<AppReportBinding?> GetBindingAsync(AppReportSource source, CancellationToken ct = default)
-        => database.ReadAsync(connection => connection.QuerySingleOrDefault<BindingRow>("""
+        => database.ReadAsync(connection => ReadBinding(connection, source), ct);
+
+    private static AppReportBinding? ReadBinding(System.Data.IDbConnection connection, AppReportSource source,
+        System.Data.IDbTransaction? transaction = null)
+        => connection.QuerySingleOrDefault<BindingRow>("""
             SELECT identity, epoch, configuration, connected FROM app_report_bindings WHERE source=@source
-            """, new { source = source.ToString() }) is { } row
+            """, new { source = source.ToString() }, transaction) is { } row
             ? new AppReportBinding(source, row.Identity, row.Epoch,
                 JsonSerializer.Deserialize<AppSourceConfiguration>(row.Configuration)!, row.Connected)
-            : null, ct);
+            : null;
+
+    public Task<IReadOnlyList<string>> ReadVaultCleanupAsync(AppReportSource source, CancellationToken ct)
+        => database.ReadAsync<IReadOnlyList<string>>(connection => connection.Query<string>(
+            "SELECT account FROM app_report_vault_cleanup WHERE source=@source", new { source = source.ToString() }).AsList(), ct);
+
+    public Task CompleteVaultCleanupAsync(AppReportSource source, string account)
+        => database.WriteTransactionAsync((connection, transaction) => connection.Execute(
+            "DELETE FROM app_report_vault_cleanup WHERE source=@source AND account=@account",
+            new { source = source.ToString(), account }, transaction));
 
     public async Task<AppReportWrite> BeginAsync(AppReportBinding binding, string report, string scope,
         bool retainActiveRows = false, CancellationToken ct = default)
@@ -88,9 +158,9 @@ public sealed class AppReportingRepository(SqliteDatabase database)
             if (retainActiveRows)
                 connection.Execute("""
                     INSERT INTO app_report_rows(source, binding, report, scope, generation, row_id, day, timestamp,
-                        title, dimension, subject, version, build, verification, metric, amount, denominator, unit, details)
+                        title, dimension, subject, version, build, verification, metric, amount, denominator, unit, details, behavior)
                     SELECT r.source, r.binding, r.report, r.scope, @generation, r.row_id, r.day, r.timestamp, r.title,
-                        r.dimension, r.subject, r.version, r.build, r.verification, r.metric, r.amount, r.denominator, r.unit, r.details
+                        r.dimension, r.subject, r.version, r.build, r.verification, r.metric, r.amount, r.denominator, r.unit, r.details, r.behavior
                     FROM app_report_rows r INNER JOIN app_report_parts p USING(source, binding, report, scope)
                     WHERE r.source=@source AND r.binding=@binding AND r.report=@report AND r.scope=@scope AND r.generation=p.active
                     """, args, transaction);
@@ -108,19 +178,20 @@ public sealed class AppReportingRepository(SqliteDatabase database)
             args.AddDynamicParams(new
             {
                 row.Id,
-                Title = RawJsonStoragePolicy.RedactSecretText(row.Title),
+                Title = RedactSecretText(row.Title),
                 row.Day,
                 row.Timestamp,
-                row.Dimension,
-                row.Subject,
-                row.Version,
-                row.Build,
+                Dimension = RedactOptionalSecretText(row.Dimension),
+                Subject = RedactOptionalSecretText(row.Subject),
+                Version = RedactOptionalSecretText(row.Version),
+                Build = RedactOptionalSecretText(row.Build),
                 row.Verification,
-                row.Metric,
+                Metric = RedactOptionalSecretText(row.Metric),
                 Amount = row.Amount?.ToString(CultureInfo.InvariantCulture),
                 row.Denominator,
-                row.Unit,
-                Details = RawJsonStoragePolicy.TrimAppDetails(row.Details),
+                Unit = RedactOptionalSecretText(row.Unit),
+                Details = TrimAppDetails(row.Details),
+                Behavior = write.Report == AppReportCatalog.Events ? ReadBehaviorFields(row.Details) ?? "{}" : null,
             });
             return args;
         }).ToArray();
@@ -131,9 +202,9 @@ public sealed class AppReportingRepository(SqliteDatabase database)
             EnsureCurrent(connection.Execute($"UPDATE app_report_parts SET cursor=@cursor WHERE {StagingMatch}", args, transaction));
             connection.Execute("""
                 INSERT OR REPLACE INTO app_report_rows(source, binding, report, scope, generation, row_id, day, timestamp,
-                    title, dimension, subject, version, build, verification, metric, amount, denominator, unit, details)
+                    title, dimension, subject, version, build, verification, metric, amount, denominator, unit, details, behavior)
                 VALUES(@source, @binding, @report, @scope, @generation, @Id, @Day, @Timestamp, @Title, @Dimension,
-                    @Subject, @Version, @Build, @Verification, @Metric, @Amount, @Denominator, @Unit, @Details)
+                    @Subject, @Version, @Build, @Verification, @Metric, @Amount, @Denominator, @Unit, @Details, @Behavior)
                 """, batch, transaction);
         }, ct);
     }
@@ -168,7 +239,14 @@ public sealed class AppReportingRepository(SqliteDatabase database)
         {
             var args = Parameters(write);
             args.AddDynamicParams(new { outcome = outcome.ToString(), message });
-            connection.Execute($"UPDATE app_report_parts SET outcome=@outcome, message=@message WHERE {StagingMatch};", args, transaction);
+            var changed = connection.Execute($"""
+                UPDATE app_report_parts SET staging=NULL, cursor=NULL, outcome=@outcome, message=@message WHERE {StagingMatch};
+                """, args, transaction);
+            if (changed != 0)
+                connection.Execute("""
+                    DELETE FROM app_report_rows WHERE source=@source AND binding=@binding AND report=@report
+                        AND scope=@scope AND generation=@generation;
+                    """, args, transaction);
         });
 
     public Task ClearAttemptAsync(AppReportBinding binding, string report, string scope, CancellationToken ct)
@@ -205,7 +283,7 @@ public sealed class AppReportingRepository(SqliteDatabase database)
                     r.verification AS Verification, r.metric AS Metric, r.amount AS Amount, r.denominator AS Denominator,
                     r.unit AS Unit, r.details AS Details
                 {ActiveRows}
-                AND (r.day IS NULL OR (r.day<=@through AND (@from IS NULL OR r.day>=@from)))
+                AND (@intervalScope OR r.day IS NULL OR (r.day<=@through AND (@from IS NULL OR r.day>=@from)))
                 AND (@search='' OR instr(lower(r.title),lower(@search))>0 OR instr(lower(r.details),lower(@search))>0)
                 AND (@dimension IS NULL OR r.dimension=@dimension)
                 AND (@scope IS NULL OR r.scope=@scope)
@@ -229,6 +307,7 @@ public sealed class AppReportingRepository(SqliteDatabase database)
                 search,
                 dimension = options.Dimension,
                 scope = options.Scope,
+                intervalScope = report.Grain == AppReportGrain.Interval && options.Scope is not null,
                 newestFirst = !options.OldestFirst,
                 afterDay = options.After?.Day,
                 afterScope = options.After?.Scope,
@@ -243,7 +322,7 @@ public sealed class AppReportingRepository(SqliteDatabase database)
     public Task<IReadOnlyList<string>> ReadDimensionsAsync(AppReport report, CancellationToken ct = default)
         => database.ReadAsync<IReadOnlyList<string>>(connection => connection.Query<string>($"""
             SELECT DISTINCT r.dimension {ActiveRows} AND r.dimension IS NOT NULL ORDER BY r.dimension LIMIT 200
-            """, new { source = report.Source.ToString(), report = report.Key }).AsList(), ct);
+            """, new { source = report.Source.ToString(), report = report.Key }).Select(RedactSecretText).Distinct().ToArray(), ct);
 
     public Task<IReadOnlyList<(string Day, long Count)>> ReadDailyActivityAsync(AppReportPeriod period,
         string? version, string? build, CancellationToken ct = default)
@@ -298,10 +377,10 @@ public sealed class AppReportingRepository(SqliteDatabase database)
     public Task<IReadOnlyList<AppUsageEvent>> ReadBehaviorAsync(string version, string build, string through, CancellationToken ct)
         => database.ReadAsync<IReadOnlyList<AppUsageEvent>>(connection => connection.Query<AppUsageEvent>($"""
             SELECT r.row_id AS Id, r.subject AS Installation, r.title AS Name, r.timestamp AS Timestamp,
-                CAST(json_extract(r.details, '$.properties."$screen_name"') AS TEXT) AS Screen,
-                CAST(json_extract(r.details, '$.properties.source') AS TEXT) AS Origin,
-                CAST(json_extract(r.details, '$.properties.path') AS TEXT) AS Path,
-                CAST(json_extract(r.details, '$.properties.reason') AS TEXT) AS Reason
+                CAST(json_extract(COALESCE(r.behavior, r.details), '$.properties."$screen_name"') AS TEXT) AS Screen,
+                CAST(json_extract(COALESCE(r.behavior, r.details), '$.properties.source') AS TEXT) AS Origin,
+                CAST(json_extract(COALESCE(r.behavior, r.details), '$.properties.path') AS TEXT) AS Path,
+                CAST(json_extract(COALESCE(r.behavior, r.details), '$.properties.reason') AS TEXT) AS Reason
             {ActiveRows} AND r.subject IS NOT NULL AND r.subject<>'' AND r.timestamp IS NOT NULL
                 AND r.verification=0 AND r.version=@version AND r.build=@build AND r.day<=@through
                 AND (r.title IN ('$screen','app opened','project created','calculator result shown','work session saved',
@@ -310,6 +389,24 @@ public sealed class AppReportingRepository(SqliteDatabase database)
                     OR r.title LIKE 'backup export %' OR r.title LIKE 'backup restore %')
             ORDER BY r.subject, r.timestamp, r.row_id
             """, new { source = AppReportSource.PostHog.ToString(), report = AppReportCatalog.Events, version, build, through }).AsList(), ct);
+
+    private static string? ReadBehaviorFields(string details)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(details);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("properties", out var properties)
+                || properties.ValueKind != JsonValueKind.Object) return null;
+            var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var key in new[] { "$screen_name", "source", "path", "reason" })
+                if (properties.TryGetProperty(key, out var item) && item.ValueKind == JsonValueKind.String
+                    && item.GetString() is { Length: <= 256 } value)
+                    fields.Add(key, RedactSecretText(value));
+            return JsonSerializer.Serialize(new { properties = fields });
+        }
+        catch (JsonException) { return null; }
+    }
 
     public Task<StoreListingTotals?> ReadStoreTotalsAsync(AppReportPeriod period, CancellationToken ct)
         => database.ReadAsync(connection => connection.Query<StoreListingTotals>($"""
@@ -445,8 +542,10 @@ public sealed class AppReportingRepository(SqliteDatabase database)
         public long? Denominator { get; set; }
         public string? Unit { get; set; }
 
-        public AppReportRow ToModel() => new(Id, Title, Details, Day, Timestamp, Dimension, Subject, Version, Build,
-            Verification, Metric, decimal.TryParse(Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
-                ? value : null, Denominator, Unit);
+        public AppReportRow ToModel() => new(Id, RedactSecretText(Title), TrimAppDetails(Details), Day, Timestamp,
+            RedactOptionalSecretText(Dimension), RedactOptionalSecretText(Subject), RedactOptionalSecretText(Version),
+            RedactOptionalSecretText(Build), Verification, RedactOptionalSecretText(Metric),
+            decimal.TryParse(Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : null,
+            Denominator, RedactOptionalSecretText(Unit));
     }
 }

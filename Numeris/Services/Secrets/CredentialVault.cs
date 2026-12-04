@@ -124,8 +124,12 @@ public sealed class CredentialVault
         => TryGet(AppReportResource(source, "RefreshToken"), account);
     internal void RemoveAppReportSecrets(AppReportSource source, string account)
     {
-        Delete(AppReportResource(source, "Key"), account);
-        Delete(AppReportResource(source, "RefreshToken"), account);
+        Exception? keyError = null;
+        try { Delete(AppReportResource(source, "Key"), account); }
+        catch (Exception ex) { keyError = ex; }
+        try { Delete(AppReportResource(source, "RefreshToken"), account); }
+        catch (Exception ex) when (keyError is not null) { throw new AggregateException(keyError, ex); }
+        if (keyError is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(keyError);
     }
 
     private static string AppReportResource(AppReportSource source, string kind) => $"Numeris.KnitTools.{source}.{kind}";

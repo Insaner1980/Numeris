@@ -36,6 +36,8 @@ internal static class AnalyticsRemovalRegressionTests
                 VALUES ('test.example', '2026-10-01', 'test', 3, 12, '2026-10-01');
             INSERT INTO bing_rank_traffic (site_url, date, clicks, impressions, raw_json, fetched_at)
                 VALUES ('https://test.example/', '2026-10-01', 2, 9, '{}', '2026-10-01');
+            ALTER TABLE app_report_rows DROP COLUMN behavior;
+            DROP TABLE app_report_vault_cleanup;
             PRAGMA user_version = 10;
             UPDATE meta SET value = '10' WHERE key = 'schema_version';
             """);
@@ -53,8 +55,8 @@ internal static class AnalyticsRemovalRegressionTests
                 "Migration must preserve data from other sources");
             Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM connections WHERE id = 'sc' AND status = 'connected' AND config = '{\"clientId\":\"search-test\"}' AND last_sync = '2026-10-01'") == 1,
                 "Migration must preserve Search Console credentials metadata and sync status");
-            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12
-                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key = 'schema_version'") == "12"
+            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 13
+                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key = 'schema_version'") == "13"
                 && connection.ExecuteScalar<string>("PRAGMA quick_check") == "ok",
                 "Both schema versions and database integrity must be valid");
         }

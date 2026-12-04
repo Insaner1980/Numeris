@@ -68,7 +68,7 @@ public sealed class FirebaseBigQueryClient(AppReportHttp http)
         var identifiers = string.Join(", ", tables.Tables.Select(table => $"'{table.Name}'"));
         var statement = $"SELECT MIN(partition_id) FROM {qualified} WHERE table_name IN ({identifiers}) AND REGEXP_CONTAINS(partition_id, r'^\\d{{8}}$')";
         DateOnly? firstPartition = null;
-        await foreach (var page in QueryAsync(config, statement, [], token, budget, ct).ConfigureAwait(false))
+        await foreach (var page in QueryAsync(config, statement, [], 1, token, budget, ct).ConfigureAwait(false))
         {
             var first = Items(Get(PageItems(page, "rows").FirstOrDefault(), "f")).FirstOrDefault();
             var date = Text(first, "v");
@@ -86,20 +86,20 @@ public sealed class FirebaseBigQueryClient(AppReportHttp http)
                 """;
             return await QueryDateAsync(config, statement,
                 [Parameter("from", "DATE", AppReportPeriod.Format(firstPartition.Value)), Parameter("package", "STRING", AppReportCatalog.Package)],
-                token, budget, ct).ConfigureAwait(false);
+                1, token, budget, ct).ConfigureAwait(false);
         }
         if (firstPartition is not null) return firstPartition;
         if (tables.Tables.Any(table => table.Partition == "_PARTITIONTIME")) return null;
         statement = "SELECT CAST(DATE(MIN(first_event)) AS STRING) FROM ("
             + string.Join(" UNION ALL ", tables.Tables.Select(table => $"SELECT MIN(event_timestamp) AS first_event FROM `{config.Project}.{tables.Report.Operation}.{table.Name}`"))
             + ")";
-        return await QueryDateAsync(config, statement, [], token, budget, ct).ConfigureAwait(false);
+        return await QueryDateAsync(config, statement, [], tables.Tables.Count, token, budget, ct).ConfigureAwait(false);
     }
 
     private async Task<DateOnly?> QueryDateAsync(AppSourceConfiguration config, string statement, IReadOnlyList<object> parameters,
-        string token, FirebaseExportBudget budget, CancellationToken ct)
+        int tableCount, string token, FirebaseExportBudget budget, CancellationToken ct)
     {
-        await foreach (var page in QueryAsync(config, statement, parameters, token, budget, ct).ConfigureAwait(false))
+        await foreach (var page in QueryAsync(config, statement, parameters, tableCount, token, budget, ct).ConfigureAwait(false))
         {
             var first = Items(Get(PageItems(page, "rows").FirstOrDefault(), "f")).FirstOrDefault();
             if (DateOnly.TryParseExact(Text(first, "v"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var earliest))
@@ -123,7 +123,7 @@ public sealed class FirebaseBigQueryClient(AppReportHttp http)
             Parameter("until", "DATE", AppReportPeriod.Format(until)),
         };
         if (crash || messaging) parameters.Add(Parameter("package", "STRING", AppReportCatalog.Package));
-        await foreach (var page in QueryAsync(config, query, parameters, token, budget, ct).ConfigureAwait(false))
+        await foreach (var page in QueryAsync(config, query, parameters, export.Tables.Count, token, budget, ct).ConfigureAwait(false))
         {
             var rows = PageItems(page, "rows").Select(item => ReadEvent(item, from, until, crash, messaging)).ToArray();
             yield return (rows, Text(page, "pageToken"));
@@ -169,10 +169,11 @@ public sealed class FirebaseBigQueryClient(AppReportHttp http)
     }
 
     private async IAsyncEnumerable<JsonElement> QueryAsync(AppSourceConfiguration config, string query, IReadOnlyList<object> parameters,
-        string token, FirebaseExportBudget budget, [EnumeratorCancellation] CancellationToken ct)
+        int tableCount, string token, FirebaseExportBudget budget, [EnumeratorCancellation] CancellationToken ct)
     {
         var path = $"/bigquery/v2/projects/{config.BillingProject}/queries";
         var endpoint = Url(Root, path);
+        var reservation = budget.Remaining;
         object Body(bool dryRun) => new
         {
             query,
@@ -183,15 +184,20 @@ public sealed class FirebaseBigQueryClient(AppReportHttp http)
             queryParameters = parameters,
             maxResults = 100,
             timeoutMs = 4_000,
-            maximumBytesBilled = budget.Remaining.ToString(CultureInfo.InvariantCulture),
+            maximumBytesBilled = reservation.ToString(CultureInfo.InvariantCulture),
         };
-        if (budget.Remaining <= 0) throw new InvalidOperationException("The BigQuery reporting budget was reached.");
+        const long mib = 1024L * 1024;
+        if (reservation < 10 * mib * tableCount) throw new InvalidOperationException("The BigQuery reporting budget was reached.");
         var dry = await http.ReadAsync(endpoint, token, Body(true), ct).ConfigureAwait(false);
-        var estimate = ReadEstimate(dry, budget.Remaining);
+        var wholeMibAllowance = reservation / mib * mib;
+        if (!long.TryParse(Text(dry, "totalBytesProcessed"), out var estimate) || estimate < 0 || estimate > wholeMibAllowance)
+            throw new InvalidOperationException("BigQuery estimate is unavailable or exceeds the remaining reporting budget.");
+        // Until billing is known, the job may consume its entire server-side limit.
+        budget.Remaining -= reservation;
         var result = await http.ReadAsync(endpoint, token, Body(false), ct).ConfigureAwait(false);
-        budget.Remaining -= Math.Max(estimate, 10L * 1024 * 1024);
         var id = ReadJobId(config, result);
         var visited = new HashSet<string>(StringComparer.Ordinal);
+        var reconciled = false;
         for (var pending = 0; ;)
         {
             ct.ThrowIfCancellationRequested();
@@ -200,6 +206,29 @@ public sealed class FirebaseBigQueryClient(AppReportHttp http)
             if (complete)
             {
                 cursor = CompletedPageCursor(result, visited);
+                if (!reconciled)
+                {
+                    var billed = Text(result, "totalBytesBilled");
+                    if (billed is null && Get(result, "cacheHit").ValueKind != JsonValueKind.True)
+                    {
+                        try
+                        {
+                            var job = await http.ReadAsync(Url(Root, $"/bigquery/v2/projects/{config.BillingProject}/jobs/{id}",
+                                ("location", config.DatasetLocation)), token, null, ct).ConfigureAwait(false);
+                            if (ReadJobId(config, job) == id)
+                                billed = Text(Get(Get(job, "statistics"), "query"), "totalBytesBilled");
+                        }
+                        catch (Exception ex) when (ex is ApiRequestException
+                            || (!ct.IsCancellationRequested && ex is OperationCanceledException { InnerException: TimeoutException }))
+                        {
+                            // Keep the reservation if billing details are unavailable.
+                        }
+                    }
+                    if (Get(result, "cacheHit").ValueKind == JsonValueKind.True) budget.Remaining += reservation;
+                    else if (long.TryParse(billed, out var bytes) && bytes >= 0 && bytes <= reservation)
+                        budget.Remaining += reservation - bytes;
+                    reconciled = true;
+                }
                 yield return result;
                 if (cursor is null) yield break;
             }
@@ -211,13 +240,6 @@ public sealed class FirebaseBigQueryClient(AppReportHttp http)
             result = await http.ReadAsync(Url(Root, $"{path}/{id}", ("location", config.DatasetLocation), ("pageToken", cursor),
                 ("maxResults", "100"), ("timeoutMs", "4000")), token, null, ct).ConfigureAwait(false);
         }
-    }
-
-    private static long ReadEstimate(JsonElement dryRun, long remaining)
-    {
-        if (!long.TryParse(Text(dryRun, "totalBytesProcessed"), out var estimate) || estimate < 0 || estimate > remaining)
-            throw new InvalidOperationException("BigQuery estimate is unavailable or exceeds 128 MiB.");
-        return estimate;
     }
 
     private static string? CompletedPageCursor(JsonElement result, HashSet<string> visited)

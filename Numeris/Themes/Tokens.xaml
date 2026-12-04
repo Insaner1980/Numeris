@@ -55,6 +55,52 @@
             <SolidColorBrush x:Key="NegativeDeltaBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="NeutralDeltaBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
         </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="NavigationViewItemBackgroundSelectedBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="NavigationViewItemBackgroundSelectedPointerOverBrush" />
+            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="NavigationViewItemBackgroundSelectedPressedBrush" />
+            <SolidColorBrush x:Key="CardSurfaceBrush" Color="{StaticResource CardSurfaceColor}" />
+            <SolidColorBrush x:Key="NumerisCardBorderBrush" Color="{StaticResource NumerisCardBorderColor}" />
+            <SolidColorBrush x:Key="NumerisDividerBrush" Color="{StaticResource NumerisDividerColor}" />
+            <SolidColorBrush x:Key="ControlSurfaceBrush" Color="{StaticResource ControlSurfaceColor}" />
+            <SolidColorBrush x:Key="ControlSurfaceHoverBrush" Color="{StaticResource ControlSurfaceHoverColor}" />
+            <SolidColorBrush x:Key="ControlSurfacePressedBrush" Color="{StaticResource ControlSurfacePressedColor}" />
+            <SolidColorBrush x:Key="InputBorderBrush" Color="#88837B" />
+            <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="TextControlBackground" ResourceKey="ControlSurfaceBrush" />
+            <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
+            <StaticResource x:Key="TextControlBorderBrush" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InputBorderBrush" />
+            <StaticResource x:Key="SelectorBarItemForegroundSelected" ResourceKey="NumerisAccentForegroundBrush" />
+            <StaticResource x:Key="SelectorBarItemBackgroundSelected" ResourceKey="NumerisTextPrimaryBrush" />
+            <SolidColorBrush x:Key="NumerisTextPrimaryBrush" Color="{StaticResource NumerisTextPrimaryColor}" />
+            <SolidColorBrush x:Key="NumerisTextSecondaryBrush" Color="{StaticResource NumerisTextSecondaryColor}" />
+            <SolidColorBrush x:Key="NumerisTextTertiaryBrush" Color="{StaticResource NumerisTextTertiaryColor}" />
+            <SolidColorBrush x:Key="NumerisTextDisabledBrush" Color="{StaticResource NumerisTextDisabledColor}" />
+            <SolidColorBrush x:Key="NumerisAccentHoverBrush" Color="{StaticResource NumerisAccentHoverColor}" />
+            <SolidColorBrush x:Key="NumerisAccentPressedBrush" Color="{StaticResource NumerisAccentPressedColor}" />
+            <SolidColorBrush x:Key="NumerisAccentForegroundBrush" Color="{StaticResource NumerisAccentForegroundColor}" />
+            <StaticResource x:Key="PeriodSelectorSelectedBrush" ResourceKey="NumerisTextPrimaryBrush" />
+            <StaticResource x:Key="PeriodSelectorSelectedForegroundBrush" ResourceKey="NumerisAccentForegroundBrush" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
+            <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
+            <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
+            <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
+            <SolidColorBrush x:Key="PositiveDeltaBrush" Color="{StaticResource PositiveDeltaColor}" />
+            <SolidColorBrush x:Key="NegativeDeltaBrush" Color="{StaticResource NegativeDeltaColor}" />
+            <SolidColorBrush x:Key="NeutralDeltaBrush" Color="{StaticResource NeutralDeltaColor}" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="CardSurfaceBrush" />
+            <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="CardSurfaceBrush" />
+            <StaticResource x:Key="AccentButtonBackground" ResourceKey="NumerisTextPrimaryBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="NumerisAccentHoverBrush" />
+            <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="NumerisAccentPressedBrush" />
+            <StaticResource x:Key="AccentButtonForeground" ResourceKey="NumerisAccentForegroundBrush" />
+            <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="NumerisAccentForegroundBrush" />
+            <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="NumerisAccentForegroundBrush" />
+        </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
     <!-- Spacing: 8 pt grid (4 / 8 / 12 / 16 / 24 / 32 / 48) -->
@@ -152,7 +198,6 @@
 
     <!-- Surface elevation: background < card < control -->
     <Color x:Key="AppBackgroundColor">#151412</Color>
-    <SolidColorBrush x:Key="AppBackgroundBrush" Color="{StaticResource AppBackgroundColor}" />
 
     <Color x:Key="TransparentLayerColor">#00000000</Color>
     <Color x:Key="NavigationLayerColor">#00000000</Color>
@@ -176,24 +221,14 @@
     <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOverBrush" Color="{StaticResource NavigationViewItemBackgroundSelectedPointerOverColor}" />
     <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPressedBrush" Color="{StaticResource NavigationViewItemBackgroundSelectedPressedColor}" />
     <StaticResource x:Key="NavigationViewItemBackgroundPointerOver" ResourceKey="NavigationViewItemBackgroundPointerOverBrush" />
-    <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="NavigationViewItemBackgroundSelectedBrush" />
-    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="NavigationViewItemBackgroundSelectedPointerOverBrush" />
-    <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="NavigationViewItemBackgroundSelectedPressedBrush" />
 
     <Color x:Key="CardSurfaceColor">#242321</Color>
     <Color x:Key="NumerisCardBorderColor">#42403C</Color>
     <Color x:Key="NumerisDividerColor">#42403C</Color>
-    <SolidColorBrush x:Key="CardSurfaceBrush" Color="{StaticResource CardSurfaceColor}" />
-    <SolidColorBrush x:Key="NumerisCardBorderBrush" Color="{StaticResource NumerisCardBorderColor}" />
-    <SolidColorBrush x:Key="NumerisDividerBrush" Color="{StaticResource NumerisDividerColor}" />
 
     <Color x:Key="ControlSurfaceColor">#2B2A27</Color>
     <Color x:Key="ControlSurfaceHoverColor">#3A3834</Color>
     <Color x:Key="ControlSurfacePressedColor">#302E2A</Color>
-    <SolidColorBrush x:Key="ControlSurfaceBrush" Color="{StaticResource ControlSurfaceColor}" />
-    <SolidColorBrush x:Key="ControlSurfaceHoverBrush" Color="{StaticResource ControlSurfaceHoverColor}" />
-    <SolidColorBrush x:Key="ControlSurfacePressedBrush" Color="{StaticResource ControlSurfacePressedColor}" />
-    <SolidColorBrush x:Key="InputBorderBrush" Color="#88837B" />
     <StaticResource x:Key="MatteButtonSurfaceBrush" ResourceKey="ControlSurfaceBrush" />
     <StaticResource x:Key="MatteButtonHoverBrush" ResourceKey="ControlSurfaceHoverBrush" />
     <StaticResource x:Key="MatteButtonPressedBrush" ResourceKey="ControlSurfacePressedBrush" />
@@ -201,9 +236,6 @@
     <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
     <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ControlSurfacePressedBrush" />
     <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ControlSurfacePressedBrush" />
-    <StaticResource x:Key="ComboBoxBorderBrush" ResourceKey="InputBorderBrush" />
-    <StaticResource x:Key="ComboBoxBorderBrushPointerOver" ResourceKey="InputBorderBrush" />
-    <StaticResource x:Key="ComboBoxBorderBrushPressed" ResourceKey="InputBorderBrush" />
     <StaticResource x:Key="ComboBoxBorderBrushDisabled" ResourceKey="TransparentLayerBrush" />
     <StaticResource x:Key="ComboBoxForeground" ResourceKey="NumerisTextPrimaryBrush" />
     <StaticResource x:Key="ComboBoxForegroundPointerOver" ResourceKey="NumerisTextPrimaryBrush" />
@@ -215,10 +247,6 @@
     <StaticResource x:Key="ComboBoxDropDownGlyphForegroundDisabled" ResourceKey="NumerisTextDisabledBrush" />
 
     <!-- Text inputs sit on the control surface without a heavy outline. -->
-    <StaticResource x:Key="TextControlBackground" ResourceKey="ControlSurfaceBrush" />
-    <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
-    <StaticResource x:Key="TextControlBorderBrush" ResourceKey="InputBorderBrush" />
-    <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="InputBorderBrush" />
 
     <!-- Expanders read as cards: one surface, hairline outline, no nested fill. -->
     <StaticResource x:Key="ExpanderHeaderBackground" ResourceKey="CardSurfaceBrush" />
@@ -232,8 +260,6 @@
     <StaticResource x:Key="SelectorBarItemForeground" ResourceKey="NumerisTextTertiaryBrush" />
     <StaticResource x:Key="SelectorBarItemForegroundPointerOver" ResourceKey="NumerisTextSecondaryBrush" />
     <StaticResource x:Key="SelectorBarItemForegroundPressed" ResourceKey="NumerisTextSecondaryBrush" />
-    <StaticResource x:Key="SelectorBarItemForegroundSelected" ResourceKey="NumerisAccentForegroundBrush" />
-    <StaticResource x:Key="SelectorBarItemBackgroundSelected" ResourceKey="NumerisTextPrimaryBrush" />
     <StaticResource x:Key="SelectorBarItemBackgroundPointerOver" ResourceKey="ControlSurfaceHoverBrush" />
     <StaticResource x:Key="SelectorBarItemBackgroundPressed" ResourceKey="ControlSurfacePressedBrush" />
     <StaticResource x:Key="SelectorBarItemPillFill" ResourceKey="InputBorderBrush" />
@@ -265,21 +291,12 @@
     <Color x:Key="NumerisTextSecondaryColor">#BEBAB2</Color>
     <Color x:Key="NumerisTextTertiaryColor">#A49F97</Color>
     <Color x:Key="NumerisTextDisabledColor">#88837B</Color>
-    <SolidColorBrush x:Key="NumerisTextPrimaryBrush" Color="{StaticResource NumerisTextPrimaryColor}" />
-    <SolidColorBrush x:Key="NumerisTextSecondaryBrush" Color="{StaticResource NumerisTextSecondaryColor}" />
-    <SolidColorBrush x:Key="NumerisTextTertiaryBrush" Color="{StaticResource NumerisTextTertiaryColor}" />
-    <SolidColorBrush x:Key="NumerisTextDisabledBrush" Color="{StaticResource NumerisTextDisabledColor}" />
 
     <Color x:Key="NumerisAccentColor">#FF7064</Color>
     <Color x:Key="NumerisAccentHoverColor">#FFFAF1</Color>
     <Color x:Key="NumerisAccentPressedColor">#D7D1C7</Color>
     <Color x:Key="NumerisAccentForegroundColor">#151412</Color>
     <SolidColorBrush x:Key="NumerisAccentBrush" Color="{StaticResource NumerisAccentColor}" />
-    <SolidColorBrush x:Key="NumerisAccentHoverBrush" Color="{StaticResource NumerisAccentHoverColor}" />
-    <SolidColorBrush x:Key="NumerisAccentPressedBrush" Color="{StaticResource NumerisAccentPressedColor}" />
-    <SolidColorBrush x:Key="NumerisAccentForegroundBrush" Color="{StaticResource NumerisAccentForegroundColor}" />
-    <StaticResource x:Key="PeriodSelectorSelectedBrush" ResourceKey="NumerisTextPrimaryBrush" />
-    <StaticResource x:Key="PeriodSelectorSelectedForegroundBrush" ResourceKey="NumerisAccentForegroundBrush" />
     <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="NumerisTextPrimaryBrush" />
 
     <!-- Semantic status colors and their subtle pill backgrounds. -->
@@ -295,13 +312,6 @@
     <Color x:Key="DangerSubtleColor">#1FFF7064</Color>
     <Color x:Key="InfoSubtleColor">#1F83B8C0</Color>
     <Color x:Key="NeutralSubtleColor">#14FFFFFF</Color>
-    <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource SuccessColor}" />
-    <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}" />
-    <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource DangerColor}" />
-    <SolidColorBrush x:Key="InfoBrush" Color="{StaticResource InfoColor}" />
-    <SolidColorBrush x:Key="PositiveDeltaBrush" Color="{StaticResource PositiveDeltaColor}" />
-    <SolidColorBrush x:Key="NegativeDeltaBrush" Color="{StaticResource NegativeDeltaColor}" />
-    <SolidColorBrush x:Key="NeutralDeltaBrush" Color="{StaticResource NeutralDeltaColor}" />
     <SolidColorBrush x:Key="SuccessSubtleBrush" Color="{StaticResource SuccessSubtleColor}" />
     <SolidColorBrush x:Key="WarningSubtleBrush" Color="{StaticResource WarningSubtleColor}" />
     <SolidColorBrush x:Key="DangerSubtleBrush" Color="{StaticResource DangerSubtleColor}" />
@@ -310,14 +320,6 @@
 
     <!-- Native controls, flyouts, and dialogs use the same type and surfaces. -->
     <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="NumerisFontFamily" />
-    <StaticResource x:Key="ContentDialogBackground" ResourceKey="CardSurfaceBrush" />
-    <StaticResource x:Key="ComboBoxDropDownBackground" ResourceKey="CardSurfaceBrush" />
-    <StaticResource x:Key="AccentButtonBackground" ResourceKey="NumerisTextPrimaryBrush" />
-    <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="NumerisAccentHoverBrush" />
-    <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="NumerisAccentPressedBrush" />
-    <StaticResource x:Key="AccentButtonForeground" ResourceKey="NumerisAccentForegroundBrush" />
-    <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="NumerisAccentForegroundBrush" />
-    <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="NumerisAccentForegroundBrush" />
 
     <!-- Type scale -->
     <Style x:Key="PageTitleTextBlockStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">

@@ -20,6 +20,7 @@ public sealed partial class AiAnalysisViewModel : ObservableObject, IDisposable
 {
     private readonly AiAnalysisService _service;
     private CancellationTokenSource? _requestCancellation;
+    private string? _transcriptScope;
     private long _version;
     private bool _disposed;
     public ObservableCollection<AiChatMessage> Messages { get; } = [];
@@ -36,21 +37,24 @@ public sealed partial class AiAnalysisViewModel : ObservableObject, IDisposable
     partial void OnDraftChanged(string value) => OnPropertyChanged(nameof(CanSend));
     partial void OnRequestChanged(AiRequest? value) => OnPropertyChanged(nameof(CanSend));
 
-    public async Task OpenAsync(AiRequest request)
+    public async Task OpenAsync(AiRequest request, string? explanation = null)
     {
         if (_disposed) return;
         Cancel();
-        var sameScope = Request is not null && AiAnalysisPolicy.Hash(Request.Scope) == AiAnalysisPolicy.Hash(request.Scope);
-        if (!sameScope) { Messages.Clear(); Draft = ""; }
-        Request = request with { Feature = AiFeature.Question, Question = null, TargetMetric = null, PreparedIntent = null, FindingId = null };
+        var scope = AiAnalysisPolicy.Hash(request.Scope with { Domains = [.. request.Scope.Domains.Order(StringComparer.Ordinal)] });
+        if (_transcriptScope != scope) { Messages.Clear(); Draft = ""; _transcriptScope = scope; }
+        Request = null;
+        var chatRequest = request with { Feature = AiFeature.Question, Question = null, TargetMetric = null, PreparedIntent = null, FindingId = null };
         IsOpen = true;
         var version = _version;
         _requestCancellation?.Dispose();
         _requestCancellation = new();
         State = AiAnalysisState.Preparing;
         Status = "";
-        var prepared = await _service.PrepareAsync(Request, _requestCancellation.Token);
+        var prepared = await _service.PrepareAsync(chatRequest, _requestCancellation.Token, forChat: true);
         if (!Current(version)) return;
+        Request = chatRequest;
+        if (explanation is not null && string.IsNullOrWhiteSpace(Draft)) Draft = explanation;
         State = prepared.State;
         Status = prepared.State == AiAnalysisState.Ready ? "" : prepared.Message;
     }
@@ -110,9 +114,10 @@ public sealed partial class AiAnalysisViewModel : ObservableObject, IDisposable
         _requestCancellation?.Cancel();
         if (Busy)
         {
+            var wasGenerating = State == AiAnalysisState.Generating;
             State = AiAnalysisState.Cancelled;
-            Status = "Reply stopped.";
-            if (Messages.LastOrDefault() is { Role: "assistant", Complete: false } message)
+            Status = wasGenerating ? "Reply stopped." : "Chat preparation stopped.";
+            if (wasGenerating && Messages.LastOrDefault() is { Role: "assistant", Complete: false } message)
                 message.Text += (message.Text.Length == 0 ? "" : "\n\n") + "Reply stopped.";
         }
     }

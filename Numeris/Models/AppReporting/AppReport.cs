@@ -25,18 +25,7 @@ public sealed record AppReportRow(string Id, string Title, string Details, strin
     string? Version = null, string? Build = null, bool Verification = false,
     string? Metric = null, decimal? Amount = null, long? Denominator = null, string? Unit = null)
 {
-    public string ValueLabel
-    {
-        get
-        {
-            if (Amount is not { } amount) return "—";
-
-            var culture = CultureInfo.GetCultureInfo("en-US");
-            return Unit == "ratio"
-                ? amount.ToString("P2", culture)
-                : $"{amount.ToString("#,0.############################", culture)} {Unit}".TrimEnd();
-        }
-    }
+    public string ValueLabel => Helpers.DisplayFormat.AppReportAmount(Amount, Unit);
 
     public string DayLabel => Day is null ? "—" : Helpers.DisplayFormat.Date(Day);
 }

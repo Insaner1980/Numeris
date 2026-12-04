@@ -2,6 +2,15 @@ namespace Numeris.Services.Database;
 
 internal static class AppReportingSchema
 {
+    internal const string V13 = """
+        ALTER TABLE app_report_rows ADD COLUMN behavior TEXT;
+        CREATE TABLE app_report_vault_cleanup (
+            source TEXT NOT NULL,
+            account TEXT NOT NULL,
+            PRIMARY KEY (source, account)
+        ) WITHOUT ROWID;
+        """;
+
     internal const string Sql = """
         CREATE TABLE IF NOT EXISTS app_report_bindings (
             source TEXT PRIMARY KEY,

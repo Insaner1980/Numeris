@@ -20,7 +20,10 @@
             <TextBlock Text="Optional text and questions may reveal business information. Requests use store: false, but separate OpenAI retention policies still apply." TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
             <HyperlinkButton Content="OpenAI data controls" NavigateUri="https://developers.openai.com/api/docs/guides/your-data" />
             <CheckBox x:Name="ConsentBox">
-                <TextBlock Text="I agree to send selected report facts, the current conversation and the optional text categories chosen above to OpenAI." TextWrapping="Wrap" />
+                <TextBlock Text="I agree to send selected report facts and the optional text categories chosen above to OpenAI." TextWrapping="Wrap" />
+            </CheckBox>
+            <CheckBox x:Name="ChatConsentBox">
+                <TextBlock Text="I agree to send my messages and previous replies to OpenAI when I use chat." TextWrapping="Wrap" />
             </CheckBox>
             <NumberBox x:Name="DailyBox" Header="Paid attempts per day" Minimum="1" Maximum="1000" SmallChange="1" AutomationProperties.Name="Daily paid request limit" />
             <NumberBox x:Name="MonthlyBox" Header="Estimated monthly allowance (USD)" Minimum="0.01" Maximum="10000" SmallChange="1" AutomationProperties.Name="Monthly estimated USD allowance" />

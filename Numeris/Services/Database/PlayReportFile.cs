@@ -28,7 +28,7 @@ public sealed partial class PlayReportFile
         var name = Path.GetFileName(fileName);
         var match = ReportName().Match(name);
         if (!match.Success) throw new InvalidDataException("Use the original name of a supported Google Play monthly export.");
-        var prefix = match.Groups["report"].Value;
+        var prefix = match.Groups["report"].Value.ToLowerInvariant();
         var key = prefix switch
         {
             "store_performance" => AppReportCatalog.StorePerformance,
@@ -72,24 +72,34 @@ public sealed partial class PlayReportFile
 
     public IEnumerable<AppReportRow> ReadRows()
     {
+        var sawRow = false;
+        var sawApp = false;
+        void ObservePackage(bool matches)
+        {
+            sawRow = true;
+            sawApp |= matches;
+        }
         if (Path.GetExtension(Name).Equals(".csv", StringComparison.OrdinalIgnoreCase))
         {
-            foreach (var row in ReadCsv(_content)) yield return row;
-            yield break;
+            foreach (var row in ReadCsv(_content, ObservePackage)) yield return row;
         }
-        using var zip = new ZipArchive(_content, ZipArchiveMode.Read, leaveOpen: true);
-        var entries = zip.Entries.Where(entry => entry.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (entries.Length is 0 or > 32 || entries.Any(entry => entry.Length > MaximumBytes)
-            || entries.Sum(entry => entry.Length) > MaximumBytes)
-            throw new InvalidDataException("The Play archive has an unsupported CSV layout or size.");
-        for (var index = 0; index < entries.Length; index++)
+        else
         {
-            using var stream = entries[index].Open();
-            foreach (var row in ReadCsv(stream)) yield return row;
+            using var zip = new ZipArchive(_content, ZipArchiveMode.Read, leaveOpen: true);
+            var entries = zip.Entries.Where(entry => entry.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (entries.Length is 0 or > 32 || entries.Any(entry => entry.Length > MaximumBytes)
+                || entries.Sum(entry => entry.Length) > MaximumBytes)
+                throw new InvalidDataException("The Play archive has an unsupported CSV layout or size.");
+            foreach (var entry in entries)
+            {
+                using var stream = entry.Open();
+                foreach (var row in ReadCsv(stream, ObservePackage)) yield return row;
+            }
         }
+        if (sawRow && !sawApp) throw new InvalidDataException("The Play report does not contain any KnitTools rows.");
     }
 
-    private IEnumerable<AppReportRow> ReadCsv(Stream stream)
+    private IEnumerable<AppReportRow> ReadCsv(Stream stream, Action<bool> observePackage)
     {
         // Play files use UTF-8 or BOM-marked UTF-16. Read the header once to select the delimiter.
         using var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true, leaveOpen: true);
@@ -105,7 +115,9 @@ public sealed partial class PlayReportFile
             if (values is null) break;
             if (values.Length != fields.Length || values.Sum(value => value.Length) > RowLimit)
                 throw new InvalidDataException("A Play report row has an invalid size or column count.");
-            if (!string.Equals(values[package], AppReportCatalog.Package, StringComparison.Ordinal)) continue;
+            var matches = string.Equals(values[package], AppReportCatalog.Package, StringComparison.Ordinal);
+            observePackage(matches);
+            if (!matches) continue;
 
             foreach (var row in MapRow(fields, values)) yield return row;
         }

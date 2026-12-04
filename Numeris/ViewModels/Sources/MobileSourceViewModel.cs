@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Numeris.Models.AppReporting;
@@ -14,19 +15,22 @@ public sealed partial class MobileSourceViewModel(AppReportingRepository reposit
     public bool CanRun => !IsBusy;
 
     public Task<AppReportBinding?> LoadAsync(AppReportSource source) => repository.GetBindingAsync(source);
+    public async Task<bool> HasPendingCleanupAsync(AppReportSource source)
+        => (await repository.ReadVaultCleanupAsync(source, CancellationToken.None)).Count != 0;
+    private const string BusyMessage = "A mobile connection action is already running.";
     public Task<string> ConnectAsync(AppReportSource source, AppSourceConfiguration configuration, string secret,
-        Func<Uri, Task> openBrowser) => RunAsync(() => sync.ConnectAsync(source, configuration, secret, openBrowser));
+        Func<Uri, Task> openBrowser) => RunAsync(() => sync.ConnectAsync(source, configuration, secret, openBrowser), BusyMessage);
     public Task<string> TestAsync(AppReportSource source, AppSourceConfiguration configuration, string secret)
-        => RunAsync(() => sync.TestAsync(source, configuration, secret));
-    public Task DisconnectAsync(AppReportSource source) => RunAsync(async () =>
+        => RunAsync(() => sync.TestAsync(source, configuration, secret), BusyMessage);
+    public Task<bool> DisconnectAsync(AppReportSource source) => RunAsync(async () =>
     {
         await sync.DisconnectAsync(source);
-        return "";
-    });
+        return true;
+    }, false);
 
-    private async Task<string> RunAsync(Func<Task<string>> action)
+    private async Task<T> RunAsync<T>(Func<Task<T>> action, T busyResult)
     {
-        if (!CanRun) return "A mobile connection action is already running.";
+        if (!CanRun) return busyResult;
         SetBusy(true);
         try { return await action(); }
         finally { SetBusy(false); }

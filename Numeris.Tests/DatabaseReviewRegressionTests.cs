@@ -56,6 +56,8 @@ internal static class DatabaseReviewRegressionTests
         Migrate(connection);
         connection.Execute("""
             INSERT INTO connections (id, source, status) VALUES ('youtube', 'youtube', 'configured');
+            ALTER TABLE app_report_rows DROP COLUMN behavior;
+            DROP TABLE app_report_vault_cleanup;
             PRAGMA user_version=4; UPDATE meta SET value='4' WHERE key='schema_version';
             CREATE TRIGGER reject_retirement BEFORE DELETE ON connections WHEN OLD.id='youtube' BEGIN SELECT RAISE(ABORT, 'synthetic migration failure'); END;
             """);
@@ -65,12 +67,12 @@ internal static class DatabaseReviewRegressionTests
         connection.Execute("DROP TRIGGER reject_retirement");
         Migrate(connection);
         Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM connections WHERE id='youtube'") == 0, "Retry must execute unfinished retirement");
-        Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12, "Successful retry must finish current schema");
+        Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 13, "Successful retry must finish current schema");
     }
 
     public static void RejectsFutureAndMalformedVersionsWithoutMutation()
     {
-        foreach (var marker in new string?[] { "13", "invalid", "-1", "999999999999999", null })
+        foreach (var marker in new string?[] { "14", "invalid", "-1", "999999999999999", null })
         {
             using var connection = new SqliteConnection("Data Source=:memory:");
             connection.Open();
@@ -86,7 +88,7 @@ internal static class DatabaseReviewRegressionTests
 
     public static void RejectsFuturePragmaWithoutCreatingSchema()
     {
-        foreach (var version in new[] { 13, -1 })
+        foreach (var version in new[] { 14, -1 })
         {
             using var connection = new SqliteConnection("Data Source=:memory:");
             connection.Open();

@@ -20,8 +20,8 @@ public sealed partial class AiAnalysisService
         try
         {
             var state = await _store.LoadAsync(linked.Token).ConfigureAwait(false);
-            if (!state.Preferences.Enabled || !state.Preferences.Policy.ShareAggregates)
-                return new(AiAnalysisState.Disabled, "Enable AI and approve report sharing in AI settings.");
+            if (!state.Preferences.Enabled || !state.Preferences.Policy.AllowsChat)
+                return new(AiAnalysisState.Disabled, "Enable AI and approve report and conversation sharing in AI settings.");
             if (_clock.GetUtcNow() < _retryAfter) return new(AiAnalysisState.Failed, "OpenAI is rate limited. Wait before sending again.");
             var key = _vault.GetOpenAiApiKey();
             if (string.IsNullOrWhiteSpace(key)) return new(AiAnalysisState.Disabled, "Add your OpenAI API key in AI settings.");

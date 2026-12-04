@@ -169,25 +169,31 @@ public sealed partial class DashboardPage : Page
 
     private void ClosePanelButton_Click(object sender, RoutedEventArgs e) => PageDetail.Close();
 
-    private async Task OpenAnalysisAsync(AiFeature feature, object sender, string? metric = null, string? finding = null)
+    private async Task OpenAnalysisAsync(AiFeature feature, object sender, string? explanation = null, string? pagePath = null)
     {
         _analysisTrigger = sender as Control;
         _analysisPage = feature == AiFeature.Page ? (PageDetail.Domain, PageDetail.Path) : null;
         var range = Shell.SelectedPeriod.ToDateRange();
         var selectedDomains = Shell.SelectedDomain == "all" ? Shell.AvailableDomains.Where(d => d != "all").ToArray() : [Shell.SelectedDomain];
         var domains = _analysisPage.HasValue ? [_analysisPage.Value.Domain] : selectedDomains;
-        var request = new AiRequest(feature, new AiScope(domains, _analysisPage?.Path, range.Start, range.End, range.Start.AddDays(-range.Days), range.Start.AddDays(-1)), metric, finding);
+        var request = new AiRequest(feature, new AiScope(domains, _analysisPage?.Path ?? pagePath, range.Start, range.End, range.Start.AddDays(-range.Days), range.Start.AddDays(-1)));
         PageDetail.Close();
-        await Analysis.OpenAsync(request);
-        AnalysisPanel.FocusPanel();
+        await Analysis.OpenAsync(request, explanation);
+        if (Analysis.IsOpen) AnalysisPanel.FocusPanel();
     }
     private async void AskAi_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Question, sender);
     private async void AnalyzePage_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Page, sender);
     private async void ExplainFinding_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not InsightCard card) return;
-        await OpenAnalysisAsync(AiFeature.Question, sender);
-        Analysis.Draft = "Can you explain this observation? " + card.WhyShown;
+        var explanation = card.PagePath is null ? "Can you explain this observation? " + card.WhyShown
+            : "Can you explain why Google clicks dropped for the selected page?";
+        await OpenAnalysisAsync(AiFeature.Question, sender, explanation, card.PagePath);
     }
-    private void Analysis_Close(object? sender, EventArgs e) { Analysis.Close(); _analysisTrigger?.Focus(FocusState.Programmatic); }
+    private void Analysis_Close(object? sender, EventArgs e)
+    {
+        Analysis.Close();
+        var target = _analysisPage.HasValue ? AskAiButton : _analysisTrigger ?? AskAiButton;
+        target.Focus(FocusState.Programmatic);
+    }
 }

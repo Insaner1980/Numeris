@@ -544,7 +544,7 @@ Run("database migrations use explicit schema versions", () =>
     var root = FindRepositoryRoot();
     var migrations = File.ReadAllText(Path.Combine(root, "Numeris", "Services", "Database", "Migrations.cs"));
 
-    Contains(migrations, "CurrentSchemaVersion = 12");
+    Contains(migrations, "CurrentSchemaVersion = 13");
     Contains(migrations, "PRAGMA user_version");
     Contains(migrations, "RunPendingMigrations");
 });
@@ -786,7 +786,7 @@ Run("Insight metrics aggregation reads local repositories without schema or API 
     NotContains(repository, "RunReportAsync");
     NotContains(repository, "RunPageSpeedAsync");
     NotContains(repository, "SyncConfiguredAsync");
-    Contains(migrations, "CurrentSchemaVersion = 12");
+    Contains(migrations, "CurrentSchemaVersion = 13");
     NotContains(migrations, "CREATE TABLE IF NOT EXISTS insights");
     NotContains(migrations, "insight_metrics");
 });
@@ -1265,6 +1265,16 @@ Run("Matte chart and delta resources are centralized in Tokens.xaml", () =>
 {
     var root = FindRepositoryRoot();
     var tokens = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "Tokens.xaml"));
+    var dictionary = System.Xml.Linq.XElement.Parse(tokens);
+    var key = System.Xml.Linq.XName.Get("Key", "http://schemas.microsoft.com/winfx/2006/xaml");
+    var themeDictionaries = dictionary.Elements().Single(item => item.Name.LocalName == "ResourceDictionary.ThemeDictionaries");
+    var contrast = themeDictionaries.Elements().Single(item => (string?)item.Attribute(key) == "HighContrast");
+    var normal = themeDictionaries.Elements().Single(item => (string?)item.Attribute(key) == "Default");
+    if (dictionary.Elements().Select(item => (string?)item.Attribute(key)).OfType<string>()
+        .Intersect(contrast.Elements().Select(item => (string?)item.Attribute(key)).OfType<string>()).Any())
+        throw new InvalidOperationException("Outer resources must not shadow high-contrast resources.");
+    if (!normal.Elements().Any(item => (string?)item.Attribute(key) == "AppBackgroundBrush"))
+        throw new InvalidOperationException("The default theme must define the normal background.");
 
     Contains(tokens, "NumerisAccentColor\">#FF7064");
     Contains(tokens, "NumerisAccentHoverColor\">#FFFAF1");
@@ -1911,7 +1921,7 @@ Run("Cloudflare traffic sync persists top country and page breakdowns", () =>
     Contains(client, "List<CloudflareCountryRow> Countries");
     Contains(client, "List<CloudflarePageRow> Pages");
 
-    Contains(migrations, "CurrentSchemaVersion = 12");
+    Contains(migrations, "CurrentSchemaVersion = 13");
     Contains(migrations, "CREATE TABLE IF NOT EXISTS cloudflare_pages");
     Contains(migrations, "UNIQUE(domain, date, path)");
     Contains(migrations, "RunV5Migration");
