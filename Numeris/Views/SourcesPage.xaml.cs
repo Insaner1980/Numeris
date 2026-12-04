@@ -20,7 +20,7 @@ public sealed partial class SourcesPage : Page
     {
         ViewModel = App.Services.GetRequiredService<SourcesViewModel>();
         InitializeComponent();
-        Loaded += async (_, _) => await ViewModel.LoadAsync();
+        Loaded += async (_, _) => await System.Threading.Tasks.Task.WhenAll(ViewModel.LoadAsync(), LoadMobileAsync());
     }
 
     private async void ExportAndroidButton_Click(object sender, RoutedEventArgs e)

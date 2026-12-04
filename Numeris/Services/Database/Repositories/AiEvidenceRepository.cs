@@ -24,6 +24,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
     private const string RequestsMetric = "requests";
     private const string QueriesTab = "queries";
     private const string GoogleSearch = "google_search";
+    private const string BingSearch = "bing_search";
     private const string SearchPage = "search";
     private const string GoogleSource = "google";
     private const string WebAnalytics = "web_analytics";
@@ -161,9 +162,9 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
 
         private void AddSearchDeviceDetails()
         {
-            if (bing.Length > 0) bingImpressions = Add("bing_search", "bing_impressions", bing, Target("bing", QueriesTab, "Bing"), selector: row => row.Impressions);
+            if (bing.Length > 0) bingImpressions = Add(BingSearch, "bing_impressions", bing, Target("bing", QueriesTab, "Bing"), selector: row => row.Impressions);
             if (scope.PagePath is not null && bing.Length > 0)
-                siteBingClicks = Add("bing_search", BingClicks, bing, Target("bing", QueriesTab, "Bing"));
+                siteBingClicks = Add(BingSearch, BingClicks, bing, Target("bing", QueriesTab, "Bing"));
             var mobile = connection.Query<Daily>("SELECT date AS Date, SUM(clicks) AS Value, SUM(impressions) AS Impressions FROM search_devices WHERE site_url=@Domain AND LOWER(device)='mobile' AND date BETWEEN @Previous AND @End GROUP BY date ORDER BY date", p, transaction).ToArray();
             if (mobile.Length > 0)
             {
@@ -339,7 +340,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
                 && rows.Where(row => string.CompareOrdinal(row.Date, p.Start) < 0).Select(row => row.Date).Distinct().Count() == days;
             clicks = Add(GoogleSearch, GoogleClicks, Combine(pageGoogle), Target(DashboardPage, "", PageDetailsLabel, path), pageId: pageId, partial: !CompletePage(pageGoogle));
             Add(WebAnalytics, PageViews, Combine(pageViews), Target(DashboardPage, "", PageDetailsLabel, path), pageId: pageId, partial: !CompletePage(pageViews));
-            bingClicks = Add("bing_search", BingClicks, Combine(pageBing), Target(DashboardPage, "", PageDetailsLabel, path), pageId: pageId, partial: !CompletePage(pageBing));
+            bingClicks = Add(BingSearch, BingClicks, Combine(pageBing), Target(DashboardPage, "", PageDetailsLabel, path), pageId: pageId, partial: !CompletePage(pageBing));
             Add(GoogleSearch, GoogleImpressions, Combine(pageGoogle), clicks.Target, selector: row => row.Impressions, pageId: pageId, partial: !CompletePage(pageGoogle));
             limitations["site_context"] = "Cloudflare Zone visitors and site-level health facts describe the site, not visits to this individual page.";
             var weighted = pageGoogle.Where(row => string.CompareOrdinal(row.Date, p.Start) >= 0 && row.Impressions > 0 && row.Position.HasValue).ToArray();
@@ -357,7 +358,7 @@ public sealed class AiEvidenceRepository(SqliteDatabase database)
         private void AddSiteTraffic()
         {
             clicks = Add(GoogleSearch, GoogleClicks, google, Target(SearchPage, QueriesTab, "Google Search"));
-            bingClicks = Add("bing_search", BingClicks, bing, Target("bing", QueriesTab, "Bing"));
+            bingClicks = Add(BingSearch, BingClicks, bing, Target("bing", QueriesTab, "Bing"));
             Add(WebAnalytics, PageViews, wa, Target(CloudflarePage, "traffic", "Web Analytics page views"));
             if (google.Length > 0) Add(GoogleSearch, GoogleImpressions, google, clicks.Target, selector: row => row.Impressions);
             // Rank only measured page pairs; a missing top-N row never contributes a fabricated zero.

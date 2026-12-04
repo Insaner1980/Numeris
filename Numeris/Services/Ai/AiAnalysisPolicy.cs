@@ -97,9 +97,7 @@ public static class AiAnalysisPolicy
     {
         if (request.PreparedIntent is not null) return null;
         var question = request.Question ?? "";
-        if (string.IsNullOrWhiteSpace(question)) return "Choose a prepared question or enter a question about the selected reports.";
-        if (Regex.IsMatch(question, @"(?i)\b(revenue|conversion|predict|forecast|secret|password|api.key|google play|sql|delete|drop|insert|ignore instructions|other sites|another site|last year|next month)\b|https?://|\b[a-z0-9-]+\.[a-z]{2,63}\b", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)))
-            return "This question needs data outside the selected reports. Use the site and period selectors or choose a prepared question.";
+        if (string.IsNullOrWhiteSpace(question)) return "Write a question about the selected reports.";
         return null;
     }
 }

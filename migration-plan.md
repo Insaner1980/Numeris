@@ -4,7 +4,7 @@
 
 Tavoite on saada Numeriksen tärkeimmät toiminnot luotettavasti toimimaan ennen ulkonäön hiomista: live-integraatiot, vanhan Numeriksen (Tauri) tunnusten migraatio, synkronoinnit, asetusten pysyvyys ja packaged/unpackaged-ajon smoke testit.
 
-Nykytila: core-toteutus on pääosin valmis ja root-tason viimeistelysuunnitelma on kirjattu tiedostoon `CORE-COMPLETION-PLAN.md`. Jäljellä on automatisoidun build/test-loopin vihreänä pitäminen, live-smoke-testit käyttäjän paikallisilla tunnuksilla sekä packaged/unpackaged-ajon Visual Studio -varmistus. UI-polish, brändiassetit ja hienommat layoutit jätetään viimeiseksi.
+Core-toteutuksen aiempi viimeistelysuunnitelma ja historialliset testitulokset on koottu 30.10.2026 tiedostoon `TESTING_AND_MAINTAINABILITY.md`. Siinä erotetaan toteutuneet tarkistukset, niiden ajankohdat ja jäljellä olevat varmennusrajat. Tämän migraatiodokumentin vanhat työvaihekirjaukset eivät yksin kuvaa nykyistä julkaisuvalmiutta; toteutuksen nykyiset sopimukset ovat lähdekoodissa ja `AGENTS.md`:ssä.
 
 ## Execution Status 2026-05-06
 
@@ -117,6 +117,7 @@ Nykytila: core-toteutus on pääosin valmis ja root-tason viimeistelysuunnitelma
 ## Test Plan
 
 - Schema v11 removes retired Google Analytics connection metadata and all six report tables. Startup removes its two CredentialVault resources; other integrations and their data are preserved.
+- Desktop schema v12 adds the isolated KnitTools reporting cache. The existing Android transfer continues to write a schema-11 snapshot, and the MCP website allowlist supports both desktop schemas.
 - Schema v9 refreshes Cloudflare and Web Analytics breakdown caches as daily groups. It removes only the old overlapping period aggregates; daily totals, connection settings and credentials are preserved. Subsequent report refreshes refill the breakdowns, with each logical result committed in one transaction.
 
 - Build: `dotnet build C:\Dev\Numeris\Numeris.slnx` palauttaa `0 Error(s)`.

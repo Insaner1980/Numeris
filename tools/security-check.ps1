@@ -86,7 +86,7 @@ function Add-CheckResult {
     }) | Out-Null
 }
 
-function Write-CheckSummary {
+function Show-CheckSummary {
     Write-Host ""
     Write-Host "security-check summary"
     Write-Host "Root: $script:RepoRoot"
@@ -139,13 +139,15 @@ if ($code -ne 0) { $exitCode = $code }
 
 if ($null -ne $dependencyCheck) {
     $depsCommand = {
-        & $dependencyCheck `
-            "--project" (Split-Path -Leaf $script:RepoRoot) `
-            "--scan" $script:RepoRoot `
-            "--out" $script:ReportsDir `
-            "--format" "HTML" `
-            "--format" "JSON" `
+        $dependencyCheckArguments = @(
+            "--project", (Split-Path -Leaf $script:RepoRoot)
+            "--scan", $script:RepoRoot
+            "--out", $script:ReportsDir
+            "--format", "HTML"
+            "--format", "JSON"
             "--prettyPrint"
+        )
+        & $dependencyCheck @dependencyCheckArguments
     }
     $depsText = "reports/security-deps.txt :: OWASP dependency-check"
     $skip = ""
@@ -198,5 +200,5 @@ else {
     if ($code -ne 0) { $exitCode = $code }
 }
 
-Write-CheckSummary
+Show-CheckSummary
 exit $exitCode

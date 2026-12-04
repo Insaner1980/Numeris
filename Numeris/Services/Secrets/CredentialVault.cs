@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Numeris.Helpers;
+using Numeris.Models.AppReporting;
 using Windows.Security.Credentials;
 
 namespace Numeris.Services.Secrets;
@@ -112,6 +113,22 @@ public sealed class CredentialVault
     public void SetOpenAiApiKey(string key) => Save(OpenAiApiKeyResource, DefaultAccount, key.Trim());
     public string? GetOpenAiApiKey() => TryGet(OpenAiApiKeyResource, DefaultAccount);
     public void DeleteOpenAiApiKey() => Delete(OpenAiApiKeyResource, DefaultAccount);
+
+    internal void SetAppReportKey(AppReportSource source, string account, string value)
+        => Save(AppReportResource(source, "Key"), account, value);
+    internal string? GetAppReportKey(AppReportSource source, string account)
+        => TryGet(AppReportResource(source, "Key"), account);
+    internal void SetAppReportRefresh(AppReportSource source, string account, string value)
+        => Save(AppReportResource(source, "RefreshToken"), account, value);
+    internal string? GetAppReportRefresh(AppReportSource source, string account)
+        => TryGet(AppReportResource(source, "RefreshToken"), account);
+    internal void RemoveAppReportSecrets(AppReportSource source, string account)
+    {
+        Delete(AppReportResource(source, "Key"), account);
+        Delete(AppReportResource(source, "RefreshToken"), account);
+    }
+
+    private static string AppReportResource(AppReportSource source, string kind) => $"Numeris.KnitTools.{source}.{kind}";
 
     public void RemoveRetiredCredentials()
     {

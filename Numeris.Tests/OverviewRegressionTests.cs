@@ -207,7 +207,7 @@ internal static class OverviewRegressionTests
             Require(connection.ExecuteScalar<string>("SELECT date FROM bing_page_stats") == "2026-10-04", "Page history dates must be repaired");
             RunMigrations(connection);
             Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM bing_rank_traffic") == 1, "Migration must be idempotent");
-            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 11, "Schema version must advance after date repair");
+            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12, "Schema version must advance after date repair");
         }).GetAwaiter().GetResult();
     }
 

@@ -65,12 +65,12 @@ internal static class DatabaseReviewRegressionTests
         connection.Execute("DROP TRIGGER reject_retirement");
         Migrate(connection);
         Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM connections WHERE id='youtube'") == 0, "Retry must execute unfinished retirement");
-        Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 11, "Successful retry must finish current schema");
+        Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12, "Successful retry must finish current schema");
     }
 
     public static void RejectsFutureAndMalformedVersionsWithoutMutation()
     {
-        foreach (var marker in new string?[] { "12", "invalid", "-1", "999999999999999", null })
+        foreach (var marker in new string?[] { "13", "invalid", "-1", "999999999999999", null })
         {
             using var connection = new SqliteConnection("Data Source=:memory:");
             connection.Open();
@@ -86,7 +86,7 @@ internal static class DatabaseReviewRegressionTests
 
     public static void RejectsFuturePragmaWithoutCreatingSchema()
     {
-        foreach (var version in new[] { 12, -1 })
+        foreach (var version in new[] { 13, -1 })
         {
             using var connection = new SqliteConnection("Data Source=:memory:");
             connection.Open();
@@ -121,7 +121,7 @@ internal static class DatabaseReviewRegressionTests
             "A successful clear must still remove metrics and reset status");
     }
 
-    private static SqliteDatabase CreateDatabase()
+    internal static SqliteDatabase CreateDatabase()
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();

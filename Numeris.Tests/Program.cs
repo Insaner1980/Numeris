@@ -13,6 +13,21 @@ using Numeris.Services.Performance;
 using Numeris.ViewModels;
 using Numeris.ViewModels.Sources;
 
+if (args.SequenceEqual(new[] { "--apps-reporting" }))
+{
+    Run("Apps schema upgrades existing records and supports offline reopen", AppsReportingRegressionTests.Upgrade);
+    Run("App refresh stages data and isolates reconnection", AppsReportingRegressionTests.Cache);
+    Run("Play CSV import rejects unrelated rows and preserves decimal amounts", AppsReportingRegressionTests.PlayCsv);
+    Run("PostHog paginates equal timestamps and keeps credentials on its project endpoint", AppsReportingRegressionTests.PostHogHttp);
+    Run("KnitTools analytics count distinct installs and mature Helsinki cohorts", AppsReportingRegressionTests.Publisher);
+    Run("Firebase verifies app identity and preserves Crashlytics session denominators", AppsReportingRegressionTests.FirebaseHttp);
+    Run("PostHog refresh preserves cached data on denial and cancellation", AppsReportingRegressionTests.PostHogSync);
+    Run("Play refresh verifies access, pages reports and deduplicates monthly downloads", AppsReportingRegressionTests.PlaySync);
+    Run("Firebase refresh validates export budget and preserves Crashlytics observations", AppsReportingRegressionTests.FirebaseSync);
+    Run("Reporting imports validate files and preserve the previous cache", AppsReportingRegressionTests.AppReportImports);
+    return;
+}
+
 if (args.Length is 1 or 2 && args[0] == "--charts-ui")
 {
     Run("Charts preserve data and render in isolated WinUI", () => NativeUiRegressionTests.Run(args.Length == 2 ? args[1] : null, chartsOnly: true));
@@ -102,6 +117,16 @@ Run("AI evidence preserves scope and missing data", AiEvidenceRegressionTests.Ru
 Run("AI state updates preserve durable reservations", AiAnalysisRegressionTests.Run);
 Run("AI HTTP uses bounded Responses requests", AiClientRegressionTests.Run);
 RunSearchCoverageTests();
+Run("Apps schema upgrades existing records and supports offline reopen", AppsReportingRegressionTests.Upgrade);
+Run("App refresh stages data and isolates reconnection", AppsReportingRegressionTests.Cache);
+Run("Play CSV import rejects unrelated rows and preserves decimal amounts", AppsReportingRegressionTests.PlayCsv);
+Run("PostHog paginates equal timestamps and keeps credentials on its project endpoint", AppsReportingRegressionTests.PostHogHttp);
+Run("KnitTools analytics count distinct installs and mature Helsinki cohorts", AppsReportingRegressionTests.Publisher);
+Run("Firebase verifies app identity and preserves Crashlytics session denominators", AppsReportingRegressionTests.FirebaseHttp);
+Run("PostHog refresh preserves cached data on denial and cancellation", AppsReportingRegressionTests.PostHogSync);
+Run("Play refresh verifies access, pages reports and deduplicates monthly downloads", AppsReportingRegressionTests.PlaySync);
+Run("Firebase refresh validates export budget and preserves Crashlytics observations", AppsReportingRegressionTests.FirebaseSync);
+Run("Reporting imports validate files and preserve the previous cache", AppsReportingRegressionTests.AppReportImports);
 Run("Android export encrypts isolated reports and preserves source and cancellation", () => AndroidExportRegressionTests.Run(null));
 Run("Cloudflare saves replaces reloads and deletes credentials", SourcesPersistenceRegressionTests.CloudflareSavesReplacesAndDeletes);
 Run("Web Analytics saves replaces reloads and deletes mappings and credentials", SourcesPersistenceRegressionTests.WebAnalyticsSavesMappingsAndDeletes);
@@ -176,6 +201,7 @@ Run("Health discards old-domain sitemap action results", HealthRegressionTests.D
 Run("Health sitemap summary follows the selected domain", HealthRegressionTests.UpdatesSitemapSummaryAfterDomainChange);
 Run("Health publishes a large sitemap with one list update", HealthRegressionTests.PublishesLargeSitemapInOneUpdate);
 Run("Health actions prevent overlapping checks", HealthRegressionTests.PreventsConcurrentChecks);
+Run("Indexing summary counts only active and inspected sitemap URLs", HealthRegressionTests.CountsOnlyActiveInspectedUrls);
 Run("Search indexing includes all sites and reports failed authorization", HealthRegressionTests.IncludesAllSitesInIndexing);
 Run("Bing method failures retain diagnostics without claiming success", HealthRegressionTests.DoesNotCountBingFailuresAsSavedData);
 Run("Cloudflare refetch replaces the complete breakdown date range", DailyBreakdownRegressionTests.ReplacesCloudflareBreakdownRange);
@@ -518,7 +544,7 @@ Run("database migrations use explicit schema versions", () =>
     var root = FindRepositoryRoot();
     var migrations = File.ReadAllText(Path.Combine(root, "Numeris", "Services", "Database", "Migrations.cs"));
 
-    Contains(migrations, "CurrentSchemaVersion = 11");
+    Contains(migrations, "CurrentSchemaVersion = 12");
     Contains(migrations, "PRAGMA user_version");
     Contains(migrations, "RunPendingMigrations");
 });
@@ -684,10 +710,11 @@ Run("navigation items use packaged filled image icons", () =>
         }
     }
 
-    if (mainWindow.Contains("<FontIcon", StringComparison.Ordinal) || mainWindow.Contains("-outline.png", StringComparison.Ordinal))
+    if (CountOccurrences(mainWindow, "<FontIcon") != 1 || mainWindow.Contains("-outline.png", StringComparison.Ordinal))
     {
-        throw new InvalidOperationException("Navigation should use one filled ImageIcon style instead of mixing FontIcon and outline assets.");
+        throw new InvalidOperationException("Existing web destinations use packaged icons. Apps uses one native FontIcon.");
     }
+    Contains(mainWindow, "Tag=\"apps\" Content=\"Apps\"");
 });
 
 Run("Bing and Performance reports read through repositories", () =>
@@ -759,7 +786,7 @@ Run("Insight metrics aggregation reads local repositories without schema or API 
     NotContains(repository, "RunReportAsync");
     NotContains(repository, "RunPageSpeedAsync");
     NotContains(repository, "SyncConfiguredAsync");
-    Contains(migrations, "CurrentSchemaVersion = 11");
+    Contains(migrations, "CurrentSchemaVersion = 12");
     NotContains(migrations, "CREATE TABLE IF NOT EXISTS insights");
     NotContains(migrations, "insight_metrics");
 });
@@ -793,7 +820,7 @@ Run("Dashboard Insights section binds rows with shared UI resources", () =>
     Contains(dashboard, "Title=\"Needs attention\"");
     Contains(dashboard, "Summary=\"{x:Bind ViewModel.AttentionCountText, Mode=OneWay}\"");
     Contains(dashboard, "ItemsSource=\"{x:Bind ViewModel.Insights, Mode=OneWay}\"");
-    Contains(dashboard, "Subtitle=\"{x:Bind ViewModel.InsightsSummaryText, Mode=OneWay}\"");
+    Contains(dashboard, "Text=\"{x:Bind ViewModel.InsightsSummaryText, Mode=OneWay}\"");
     Contains(dashboard, "x:DataType=\"models:InsightCard\"");
     Contains(dashboard, "AutomationProperties.Name=\"Insight row\"");
     Contains(dashboard, "<controls:StatusPill");
@@ -806,7 +833,7 @@ Run("Dashboard Insights section binds rows with shared UI resources", () =>
     {
         Contains(File.ReadAllText(Path.Combine(root, "Numeris", "Views", $"{page}.cs")), "TabBar.SelectTab(Shell.TakePendingTab(");
     }
-    Contains(dashboard, "BorderBrush=\"{StaticResource NumerisDividerBrush}\"");
+    Contains(dashboard, "BorderBrush=\"{ThemeResource NumerisDividerBrush}\"");
     NotContains(dashboard, "CTR");
     NotContains(dashboard, "CrUX");
     NotContains(dashboard, "5xx");
@@ -874,11 +901,14 @@ Run("Windows check scripts and command shims are documented", () =>
     Contains(security, "reports/security-code.txt");
     Contains(security, "reports/security-deps.txt");
     Contains(security, "--config $semgrepConfig --error --metrics=off");
-    Contains(security, "Write-CheckSummary");
+    Contains(security, "Show-CheckSummary");
     Contains(security, "security-check summary");
     Contains(security, "Tee-Object -FilePath $reportPath -Append | Out-Host");
-    Contains(agents, "function lc");
-    Contains(agents, "function sc");
+    Contains(agents, "`lc`");
+    Contains(agents, "`sc`");
+    Contains(agents, "tools/InvokeWindowsProjectCheck.ps1");
+    Contains(agents, "`-Check lint`");
+    Contains(agents, "`-Check security`");
     Contains(gitignore, "reports/");
 });
 
@@ -957,7 +987,7 @@ Run("repository files no longer use the old product name", () =>
     {
         var relativePath = Path.GetRelativePath(root, file);
         var segments = relativePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (segments.Any(segment => segment is ".git" or "bin" or "obj" or ".vs" or "reports"))
+        if (segments.Any(segment => segment is ".git" or "bin" or "obj" or ".vs" or "reports" or ".sonarqube"))
         {
             continue;
         }
@@ -1147,14 +1177,15 @@ Run("WinUI visual system uses Mica shell and centralized surface tokens", () =>
     Contains(mainWindow, "PaneDisplayMode=\"Left\"");
     Contains(mainWindow, "IsPaneToggleButtonVisible=\"False\"");
     Contains(tokens, "DarkVoidColor\">#151419");
-    Contains(tokens, "AppBackgroundColor\">#111114");
+    Contains(tokens, "AppBackgroundColor\">#151412");
     Contains(tokens, "NavigationLayerBrush");
     Contains(tokens, "NavigationViewDefaultPaneBackground");
     Contains(tokens, "ContentLayerBrush");
     Contains(tokens, "CardSurfaceBrush");
     Contains(tokens, "NumerisDividerBrush");
     Contains(tokens, "NumerisCardBorderBrush");
-    Contains(tokens, "Segoe UI Variable");
+    Contains(tokens, "anton_regular.ttf#Anton");
+    Contains(tokens, "inter.ttf#Inter");
     Contains(dashboard, "Style=\"{StaticResource ChartCardBorderStyle}\"");
     Contains(dashboard, "Style=\"{StaticResource ContentCardBorderStyle}\"");
     Contains(kpiCard, "Style=\"{StaticResource KpiCardSurfaceStyle}\"");
@@ -1169,8 +1200,8 @@ Run("Shell uses one matte background color without a bitmap backdrop", () =>
     var tokens = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "Tokens.xaml"));
     var project = File.ReadAllText(Path.Combine(root, "Numeris", "Numeris.csproj"));
 
-    Contains(mainWindow, "<Grid Background=\"{StaticResource AppBackgroundBrush}\"");
-    Contains(tokens, "AppBackgroundColor\">#111114");
+    Contains(mainWindow, "<Grid Background=\"{ThemeResource AppBackgroundBrush}\"");
+    Contains(tokens, "AppBackgroundColor\">#151412");
     NotContains(project, "Assets\\AppBackdrop.webp");
     NotContains(project, "Assets\\AppBackdrop.png");
     NotContains(mainWindow, "AppBackdropImage");
@@ -1209,14 +1240,14 @@ Run("Global backdrop uses a bold dark void shell behind readable surfaces", () =
     var mainWindowCode = File.ReadAllText(Path.Combine(root, "Numeris", "MainWindow.xaml.cs"));
     var chartPalette = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "ChartPalette.cs"));
 
-    Contains(tokens, "AppBackgroundColor\">#111114");
+    Contains(tokens, "AppBackgroundColor\">#151412");
     Contains(tokens, "ContentLayerColor\">#00000000");
     Contains(tokens, "NavigationLayerColor\">#00000000");
-    Contains(tokens, "CardSurfaceColor\">#FF1A1B20");
-    Contains(tokens, "ControlSurfaceColor\">#FF24262B");
-    Contains(tokens, "NumerisCardBorderColor\">#14FFFFFF");
-    Contains(tokens, "NumerisDividerColor\">#0FFFFFFF");
-    Contains(tokens, "ChartGridLineColor\">#1AFFFFFF");
+    Contains(tokens, "CardSurfaceColor\">#242321");
+    Contains(tokens, "ControlSurfaceColor\">#2B2A27");
+    Contains(tokens, "NumerisCardBorderColor\">#42403C");
+    Contains(tokens, "NumerisDividerColor\">#42403C");
+    Contains(tokens, "ChartGridLineColor\">#504D47");
     NotContains(tokens, "ChartPanelColor");
     Contains(tokens, "ChartMutedColor");
     Contains(chartPalette, "ChartMutedColor");
@@ -1224,7 +1255,7 @@ Run("Global backdrop uses a bold dark void shell behind readable surfaces", () =
     Contains(tokens, "NavigationViewDefaultPaneBackground\" ResourceKey=\"NavigationLayerBrush");
     Contains(tokens, "NavigationViewExpandedPaneBackground\" ResourceKey=\"NavigationLayerBrush");
     Contains(tokens, "NavigationViewContentGridBorderBrush");
-    Contains(tokens, "NavigationViewContentGridBorderThickness\">0");
+    Contains(tokens, "NavigationViewContentGridBorderThickness\">1,0,0,0");
     Contains(mainWindowCode, "ConfigureTitleBarColors");
     Contains(mainWindowCode, "AppWindowTitleBar.IsCustomizationSupported");
     Contains(mainWindow, "Background=\"Transparent\"");
@@ -1235,19 +1266,19 @@ Run("Matte chart and delta resources are centralized in Tokens.xaml", () =>
     var root = FindRepositoryRoot();
     var tokens = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "Tokens.xaml"));
 
-    Contains(tokens, "NumerisAccentColor\">#F56E0F");
-    Contains(tokens, "NumerisAccentHoverColor\">#FF7E1F");
-    Contains(tokens, "NumerisAccentPressedColor\">#D95A0A");
+    Contains(tokens, "NumerisAccentColor\">#FF7064");
+    Contains(tokens, "NumerisAccentHoverColor\">#FFFAF1");
+    Contains(tokens, "NumerisAccentPressedColor\">#D7D1C7");
     NotContains(tokens, "NumerisAccentColor\">#4F73FF");
-    Contains(tokens, "ChartSecondaryColor\">#83B8C0");
-    Contains(tokens, "ChartTertiaryColor\">#A8A39C");
+    Contains(tokens, "ChartSecondaryColor\">#91B9BF");
+    Contains(tokens, "ChartTertiaryColor\">#B1A89A");
     Contains(tokens, "ChartMutedColor\">#A8A39C");
-    Contains(tokens, "ChartBarNeutralColor\">#FF77746F");
-    Contains(tokens, "ChartBarMutedColor\">#FF47494F");
-    Contains(tokens, "ChartBarHighlightColor\">#FFF56E0F");
+    Contains(tokens, "ChartBarNeutralColor\">#BEBAB2");
+    Contains(tokens, "ChartBarMutedColor\">#82796C");
+    Contains(tokens, "ChartBarHighlightColor\">#FF7064");
     Contains(tokens, "SuccessColor\">#67D391");
     Contains(tokens, "WarningColor\">#E09145");
-    Contains(tokens, "DangerColor\">#FF6B76");
+    Contains(tokens, "DangerColor\">#FF7064");
     Contains(tokens, "InfoColor\">#83B8C0");
     Contains(tokens, "SuccessSubtleBrush");
     Contains(tokens, "WarningSubtleBrush");
@@ -1265,7 +1296,7 @@ Run("Matte chart and delta resources are centralized in Tokens.xaml", () =>
     Contains(tokens, "NeutralDeltaBrush");
 });
 
-Run("Dark void liquid lava palette exposes text accent and navigation selection resources", () =>
+Run("Warm palette separates brand, selection, text, and data colors", () =>
 {
     var root = FindRepositoryRoot();
     var tokens = File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "Tokens.xaml"));
@@ -1274,14 +1305,14 @@ Run("Dark void liquid lava palette exposes text accent and navigation selection 
     Contains(tokens, "DarkVoidColor\">#151419");
     Contains(tokens, "GraphiteColor\">#222526");
     Contains(tokens, "DeepGraphiteColor\">#17181D");
-    Contains(tokens, "LiquidLavaColor\">#F56E0F");
+    Contains(tokens, "NumerisLogoColor\">#F56E0F");
     Contains(tokens, "WarmCopperColor\">#E09145");
     Contains(tokens, "WarmPlatinumColor\">#FCD9B8");
-    Contains(tokens, "NumerisTextPrimaryColor\">#FBFBFB");
-    Contains(tokens, "NumerisTextSecondaryColor\">#DAD4CC");
-    Contains(tokens, "NumerisTextTertiaryColor\">#8E8B87");
-    Contains(tokens, "NumerisTextDisabledColor\">#66645F");
-    Contains(tokens, "NumerisAccentForegroundColor\">#151419");
+    Contains(tokens, "NumerisTextPrimaryColor\">#F3F0E9");
+    Contains(tokens, "NumerisTextSecondaryColor\">#BEBAB2");
+    Contains(tokens, "NumerisTextTertiaryColor\">#A49F97");
+    Contains(tokens, "NumerisTextDisabledColor\">#88837B");
+    Contains(tokens, "NumerisAccentForegroundColor\">#151412");
     Contains(tokens, "NumerisAccentForegroundBrush");
     Contains(tokens, "NumerisAccentHoverBrush");
     Contains(tokens, "NumerisAccentPressedBrush");
@@ -1290,11 +1321,11 @@ Run("Dark void liquid lava palette exposes text accent and navigation selection 
     Contains(tokens, "NavigationViewItemBackgroundSelected\" ResourceKey=\"NavigationViewItemBackgroundSelectedBrush");
     Contains(tokens, "NavigationViewItemBackgroundSelectedPointerOver\" ResourceKey=\"NavigationViewItemBackgroundSelectedPointerOverBrush");
     Contains(tokens, "NavigationViewItemBackgroundPointerOver\" ResourceKey=\"NavigationViewItemBackgroundPointerOverBrush");
-    Contains(tokens, "NavigationViewSelectionIndicatorForeground\" ResourceKey=\"NumerisAccentBrush");
-    Contains(tokens, "NavigationViewItemBackgroundSelectedColor\">#FF1F2126");
-    Contains(tokens, "NavigationViewItemBackgroundPointerOverColor\">#0AFFFFFF");
-    Contains(agents, "Dark Void / Graphite / Liquid Lava");
-    Contains(agents, "AppBackgroundColor #111114");
+    Contains(tokens, "NavigationViewSelectionIndicatorForeground\" ResourceKey=\"NumerisTextPrimaryBrush");
+    Contains(tokens, "NavigationViewItemBackgroundSelectedColor\">#302E2A");
+    Contains(tokens, "NavigationViewItemBackgroundPointerOverColor\">#2B2A27");
+    Contains(agents, "Numeriksen yhteinen lämmin tumma paletti");
+    Contains(agents, "AppBackgroundColor #151412");
     Contains(agents, "NavigationLayerColor #00000000");
 });
 
@@ -1498,7 +1529,7 @@ Run("Overview KPI and status surfaces carry context instead of empty boxes", () 
     Contains(dashboardPage, "x:Name=\"TrafficHeroCard\"");
     Contains(dashboardPage, "Label=\"Search clicks\"");
     Contains(dashboardPage, "Detail=\"{x:Bind ViewModel.SearchClicksDetail, Mode=OneWay}\"");
-    Contains(dashboardPage, "Label=\"Indexed pages\"");
+    Contains(dashboardPage, "Label=\"Indexed URLs\"");
     Contains(dashboardPage, "Label=\"Uptime\"");
     Contains(dashboardPage, "SurfaceStyle=\"{StaticResource KpiFlatSurfaceStyle}\"");
     Contains(dashboardPage, "SurfaceStyle=\"{StaticResource KpiTileSurfaceStyle}\"");
@@ -1687,9 +1718,8 @@ Run("Overview controls use user-facing period labels and polished health states"
     Contains(periodSelectorCode, "SelectionChanged");
     Contains(periodSelectorCode, "PeriodOptions.All");
     Contains(periodSelectorCode, "period.ShortLabel()");
-    Contains(periodSelectorCode, "PeriodSelectorSelectedBrush");
+    Contains(periodSelector, "PeriodSelectorSelectedBrush");
     Contains(periodSelectorCode, "PeriodSelectorSelectedForegroundBrush");
-    Contains(periodSelectorCode, "PeriodSelectorSelectedBorderBrush");
     Contains(dashboardCode, "PeriodSelector.SelectedPeriod = Shell.SelectedPeriod");
     Contains(cloudflareCode, "PeriodSelector.SelectedPeriod = Shell.SelectedPeriod");
     Contains(searchCode, "PeriodSelector.SelectedPeriod = Shell.SelectedPeriod");
@@ -1739,7 +1769,7 @@ Run("Dashboard chart colors come from the shared visual palette", () =>
     }
 
     var palette = File.ReadAllText(palettePath);
-    Contains(palette, "NumerisAccentColor");
+    Contains(palette, "NumerisTextPrimaryColor");
     Contains(palette, "ChartSecondaryColor");
     Contains(palette, "ChartTertiaryColor");
     Contains(palette, "NumerisTextTertiaryColor");
@@ -1835,13 +1865,14 @@ Run("Cloudflare volume charts use the shared matte bar style", () =>
     var cloudflareCode = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "CloudflarePage.xaml.cs"));
     var cloudflareViewModel = File.ReadAllText(Path.Combine(root, "Numeris", "ViewModels", "CloudflareViewModel.cs"));
 
-    Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Visitors\", visitors, SeriesEmphasis.Primary");
+    Contains(cloudflareViewModel, "ChartTheme.CreateTrafficVisitorsSeries(visitors)");
     Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Pageviews\", pageviews, SeriesEmphasis.Secondary");
     Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Threats\", threats, SeriesEmphasis.Primary");
     Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Visits\", visits, SeriesEmphasis.Primary");
     Contains(cloudflareViewModel, "ChartTheme.CreateVolumeSeries(\"Page views\", pageViews, SeriesEmphasis.Secondary");
     // Korostus osuu aina viimeisimpään mitattuun päivään, ei vaihtele sivuittain.
-    Contains(cloudflareViewModel, "DateSeries.LatestIndex(visitors)");
+    Contains(File.ReadAllText(Path.Combine(root, "Numeris", "Themes", "ChartTheme.cs")),
+        "CreateMatteColumnSeries(\"Visitors\", values, DateSeries.LatestIndex(values))");
     Contains(cloudflareViewModel, "DateSeries.LatestIndex(threats)");
     NotContains(cloudflareViewModel, "LargestValueIndex");
     Contains(cloudflareViewModel, "StatusCodeGroup.Success => ChartPalette.Success.WithAlpha");
@@ -1880,7 +1911,7 @@ Run("Cloudflare traffic sync persists top country and page breakdowns", () =>
     Contains(client, "List<CloudflareCountryRow> Countries");
     Contains(client, "List<CloudflarePageRow> Pages");
 
-    Contains(migrations, "CurrentSchemaVersion = 11");
+    Contains(migrations, "CurrentSchemaVersion = 12");
     Contains(migrations, "CREATE TABLE IF NOT EXISTS cloudflare_pages");
     Contains(migrations, "UNIQUE(domain, date, path)");
     Contains(migrations, "RunV5Migration");
@@ -1919,7 +1950,8 @@ Run("HorizontalBars renders flat matte bars with optional top highlight", () =>
     Contains(horizontalBars, "public bool Compact");
     NotContains(horizontalBars, "ValueFormatProperty");
 
-    Contains(horizontalBars, "Fill = isHighlight ? highlightFill : neutralFill");
+    Contains(horizontalBars, "var fillBrush = isTopValue ? topFill : neutralFill");
+    Contains(horizontalBars, "Fill = row.Highlight ? highlightFill : fillBrush");
     Contains(horizontalBars, "ThemeResources.Brush(\"ChartBarNeutralBrush\")");
     Contains(horizontalBars, "ThemeResources.Brush(\"ChartBarHighlightBrush\")");
     Contains(horizontalBars, "ToolTipService.SetToolTip(label, row.Label)");
@@ -2131,7 +2163,7 @@ Run("Sources page uses accent actions only for committed source changes", () =>
     Contains(sourcesPage, "Content=\"Add\" VerticalAlignment=\"Bottom\" IsEnabled=\"{x:Bind ViewModel.WebAnalytics.CanRun, Mode=OneWay}\" Click=\"AddWaSiteButton_Click\" Style=\"{StaticResource AccentActionButtonStyle}\"");
     Contains(sourcesPage, "Content=\"Add\" VerticalAlignment=\"Bottom\" IsEnabled=\"{x:Bind ViewModel.Performance.CanRun, Mode=OneWay}\" Click=\"AddPerformanceUrlButton_Click\" Style=\"{StaticResource AccentActionButtonStyle}\"");
     Contains(sourcesPage, "Content=\"Add\" VerticalAlignment=\"Bottom\" IsEnabled=\"{x:Bind ViewModel.Bing.CanRun, Mode=OneWay}\" Click=\"AddBingSiteButton_Click\" Style=\"{StaticResource AccentActionButtonStyle}\"");
-    Contains(sourcesPage, "Content=\"Test\" Click=\"TestCfButton_Click\" IsEnabled=\"{x:Bind ViewModel.Cloudflare.CanRun, Mode=OneWay}\" Style=\"{StaticResource SecondaryActionButtonStyle}\"");
+    Contains(sourcesPage, "Content=\"Test\" MinWidth=\"104\" Click=\"TestCfButton_Click\" IsEnabled=\"{x:Bind ViewModel.Cloudflare.CanRun, Mode=OneWay}\" Style=\"{StaticResource SecondaryActionButtonStyle}\"");
     Contains(sourcesPage, "Content=\"Delete\" Click=\"DeleteBingButton_Click\" IsEnabled=\"{x:Bind ViewModel.Bing.CanRun, Mode=OneWay}\" Style=\"{StaticResource DangerActionButtonStyle}\"");
 });
 
@@ -2199,7 +2231,8 @@ Run("Sources page groups provider settings and Android transfer", () =>
     var root = FindRepositoryRoot();
     var sourcesPage = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "SourcesPage.xaml"));
 
-    Equal("4", CountOccurrences(sourcesPage, "Style=\"{StaticResource ProviderExpanderStyle}\"").ToString());
+    Equal("5", CountOccurrences(sourcesPage, "Style=\"{StaticResource ProviderExpanderStyle}\"").ToString());
+    Contains(sourcesPage, "Header=\"Mobile apps\"");
     Contains(sourcesPage, "Header=\"Android data transfer\"");
     Contains(sourcesPage, "Text=\"Cloudflare\"");
     Contains(sourcesPage, "Text=\"Google\"");
@@ -2216,17 +2249,17 @@ Run("Sources page groups provider settings and Android transfer", () =>
     NotContains(sourcesPage, "Text=\"Microsoft Bing Webmaster Tools\"");
 });
 
-Run("Sources page hides credential forms behind collapsed editors", () =>
+Run("Sources shows the zone form and keeps secondary credential editors collapsed", () =>
 {
     var root = FindRepositoryRoot();
     var sourcesPage = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "SourcesPage.xaml"));
 
-    Contains(sourcesPage, "Header=\"Add Cloudflare Zone Analytics connection\"");
+    Contains(sourcesPage, "Text=\"Add zone\"");
     Contains(sourcesPage, "Header=\"Edit Cloudflare Web Analytics credentials\"");
     Contains(sourcesPage, "Header=\"Edit Google Search Console credentials\"");
     Contains(sourcesPage, "Header=\"Edit Google Web Performance API keys\"");
     Contains(sourcesPage, "Header=\"Edit Bing Webmaster API key\"");
-    Equal("5", CountOccurrences(sourcesPage, "IsExpanded=\"False\"").ToString());
+    Equal("4", CountOccurrences(sourcesPage, "IsExpanded=\"False\"").ToString());
     Contains(sourcesPage, "Content=\"Test CrUX\"");
     Contains(sourcesPage, "Content=\"Test PageSpeed\"");
     NotContains(sourcesPage, "Header=\"Advanced: override YouTube OAuth credentials\"");
@@ -2413,10 +2446,10 @@ Run("Report layouts use responsive headers, hero spacing, and narrow KPI grids",
     }
 
     var dashboard = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "DashboardPage.xaml"));
-    Contains(dashboard, "MinHeight=\"{StaticResource ReportHeroMinHeight}\"");
-    Contains(dashboard, "Target=\"AttentionCard.(Grid.Row)\" Value=\"1\"");
-    Contains(dashboard, "Target=\"HeroStats.Orientation\" Value=\"Horizontal\"");
-    Contains(dashboard, "Target=\"HeroStats.Width\" Value=\"Auto\"");
+    Contains(dashboard, "Target=\"TrafficChartHost.(Grid.Row)\" Value=\"0\"");
+    Contains(dashboard, "x:Name=\"TrafficChartHost\" Grid.Row=\"1\"");
+    Contains(dashboard, "Target=\"HeroStats.(Grid.Column)\" Value=\"2\"");
+    Contains(dashboard, "x:Name=\"HeroStats\" Grid.Row=\"2\"");
 
     var cloudflare = File.ReadAllText(Path.Combine(root, "Numeris", "Views", "CloudflarePage.xaml"));
     Contains(cloudflare, "MinHeight=\"{StaticResource ReportHeroChartHeight}\"");
@@ -2718,7 +2751,7 @@ internal static partial class ProgramInputs
     [GeneratedRegex("Data=\"([^\"]+)\"", RegexOptions.None, 1000)]
     internal static partial Regex XamlPathPattern();
 
-    internal static readonly string[] OverviewCardOrder = ["x:Name=\"TrafficHeroCard\"", "x:Name=\"SitesCard\"", "x:Name=\"TopPagesCard\""];
+    internal static readonly string[] OverviewCardOrder = ["x:Name=\"TrafficHeroCard\"", "x:Name=\"AttentionCard\"", "x:Name=\"SitesCard\"", "x:Name=\"TopPagesCard\""];
 
     internal static readonly string[] Vector1 = new[]
     {

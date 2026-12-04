@@ -36,7 +36,7 @@ YouTube is not a live integration in this checkout. The active code removed YouT
 - `Numeris.Tests/` contains the console-based architectural and behavioral test harness.
 - `tools/lint-check.ps1` and `tools/security-check.ps1` write diagnostics under ignored `reports/`.
 - `AGENTS.md`, `memory/MEMORY.md`, and planning documents capture project memory and implementation constraints.
-- `migration-plan.md`, `BING-WEBMASTER-SYNC.md`, `CORE-COMPLETION-PLAN.md`, `TESTING_AND_MAINTAINABILITY.md`, and root implementation-plan files are supporting planning artifacts, not stronger truth than source.
+- `migration-plan.md`, `BING-WEBMASTER-SYNC.md`, `TESTING_AND_MAINTAINABILITY.md`, and retained implementation plans are supporting documentation, not stronger truth than source. Historical test receipts and retired core/Insights plans were consolidated in `TESTING_AND_MAINTAINABILITY.md` on 2026-10-30.
 
 ## Technology Stack
 
@@ -683,6 +683,18 @@ Limits: these metrics coalesce absent sums to zero and do not apply the Overview
 
 ## Report Pages and UI Patterns
 
+### KnitTools app reporting
+
+Apps opens a separate KnitTools workspace with its own period, report search, breakdown filters, cached rows and detail. Opening the page, switching tabs and changing filters read the local cache. Refresh and full-history actions initiate source reads. The source setup is under **Sources → Mobile apps**.
+
+- PostHog uses the fixed EU KnitTools project and a personal API key with read scopes. The event browser accepts uncompressed JSON Lines exports that identify project 274433 in each row and deduplicates overlaps by event UUID. Overview and the local publisher report use the selected app version and build, exclude verification traffic, and use Helsinki reporting dates for observed consenting installations.
+- Firebase verifies the Android app ID against the KnitTools package, discovers Crashlytics reports at runtime, and loads issue and stack details explicitly. The optional BigQuery job project and dataset location enable on-demand import of linked Crashlytics, Sessions and package-filtered Cloud Messaging exports. Each load uses dry runs and a 128 MiB query budget.
+- Google Play uses separate Reporting, Publisher and optional report-storage capabilities. The Play browser also accepts official monthly CSV or ZIP files without a connection. Each imported row needs an explicit matching package. Monthly revisions replace their own breakdown, and API review/order records remain separate from historical files.
+
+Desktop schema 12 stores bindings, staged and completed generations, provenance and bounded detail in the mobile cache. Google grants are separate from Search Console. Android transfer retains its schema-11 snapshot, and the read-only MCP server keeps its website allowlist.
+
+The report catalog identifies routes with implementation gaps. These include Firebase Performance Monitoring and linked Analytics exports, several PostHog optional products and historical export formats, and Play Console workflows awaiting an extraction audit. Provider permissions, actual report availability and historical coverage need account-specific verification.
+
 Report pages use a shared pattern:
 
 - `PageHeaderBorderStyle` for the header layout.
@@ -839,7 +851,7 @@ The optional `--sources-persistence` group runs **in addition to** default check
 
 Default harness OAuth checks use local sockets, not Google consent. Program also invokes both helper scripts with `-ResolveOnly` through pwsh to check root resolution; this differs from executing scans but still matters where all script invocation is prohibited. The harness does not provide standard per-test filtering, coverage reports, test-adapter discovery or visual acceptance. Source-text assertions can prove only expected code patterns, not behavior under all failures.
 
-**Evidence separation:** these are tests that exist, not tests run on this review. No CI workflow was found. `INSIGHTS-IMPLEMENTATION-PLAN.md` records historical 2026-06-08 build/harness claims; they were not rerun or accepted as proof for this dirty snapshot. Older maintainability notes propose a framework/Core-library split and include an obsolete mock-seeding smoke check; those are not current implementation requirements.
+**Evidence separation:** these are tests that existed at the 2026-10-07 review, not tests executed by that review. No CI workflow was found then. Historical 2026-06-08 Insights build/harness claims were not accepted as proof for that dirty snapshot; their summary now lives in `TESTING_AND_MAINTAINABILITY.md`. Its dated results and remaining limits supersede the retired per-task receipts. Historical framework/Core-library proposals and mock-seeding advice are not implementation requirements.
 
 ## Lint and Security Scripts
 
@@ -887,7 +899,7 @@ These are maintenance constraints, not assertions that every existing path fully
 
 - Play Store is dormant, not removed: four tables, ps registry row, Domains.PlayStorePackage and SummaryRepository calculations/DTO fields remain. No live client, sync service, source editor or page populates/displays it.
 - YouTube and GA4 are removed, with distinct v6/v11 cleanup. Old planning/memory descriptions of their pages must not be treated as active scope.
-- Insights is rule-based; `aivoiceaction-plan.md` is planning material, not evidence of implemented AI/voice actions. No corresponding DI/routes/model execution was found.
+- At the 2026-10-07 review, Insights was rule-based and no corresponding AI/voice DI/routes/model execution was found. The unrelated KnitTools voice-action plan was removed during the 2026-10-30 document cleanup. See current `AGENTS.md` for subsequent optional OpenAI/chat behavior.
 - Two default sites are baseline configuration, not a complete domain allowlist. Search Console still lacks a dedicated property-target manager; discovery during sync does not persist every authorized property as a configured domain.
 - All time is bounded; display filters do not constrain every provider fetch, and performance/health snapshot cards are not uniformly period-scoped.
 - Pagination, provider quotas, complete historical backfill, global sync cancellation and scheduled sync are not implemented generally. No amount of local source inspection validates account entitlement or API compatibility.

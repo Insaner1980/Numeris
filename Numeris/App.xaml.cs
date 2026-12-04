@@ -86,6 +86,7 @@ public partial class App : Application
         services.AddSingleton<BingRepository>();
         services.AddSingleton<InsightMetricsRepository>();
         services.AddSingleton<PortfolioRepository>();
+        services.AddSingleton<AppReportingRepository>();
         services.AddSingleton<AiEvidenceRepository>();
         services.AddSingleton<AiLocalStore>();
         services.AddSingleton<AiResponseValidator>();
@@ -103,6 +104,12 @@ public partial class App : Application
         services.AddSingleton<PageSpeedClient>();
         services.AddSingleton<BingWebmasterClient>();
         services.AddSingleton<GoogleOAuthClient>();
+        services.AddSingleton<AppReportHttp>();
+        services.AddSingleton<PostHogClient>();
+        services.AddSingleton<FirebaseReportingClient>();
+        services.AddSingleton<FirebaseBigQueryClient>();
+        services.AddSingleton<PlayReportingClient>();
+        services.AddSingleton<PlayStorageClient>();
         services.AddSingleton<GoogleOAuthFlow>();
         services.AddSingleton<CredentialVault>();
         services.AddSingleton<CloudflareSyncService>();
@@ -110,9 +117,13 @@ public partial class App : Application
         services.AddSingleton<SearchConsoleSyncService>();
         services.AddSingleton<PerformanceSyncService>();
         services.AddSingleton<BingWebmasterSyncService>();
+        services.AddSingleton<AppReportingClients>();
+        services.AddSingleton<AppReportingSyncService>();
 
         services.AddSingleton<ShellViewModel>();
         services.AddTransient<DashboardViewModel>();
+        services.AddTransient<AppsViewModel>();
+        services.AddTransient<MobileSourceViewModel>();
         services.AddTransient<PageDetailViewModel>();
         services.AddTransient<CloudflareViewModel>();
         services.AddTransient<SearchConsoleViewModel>();
@@ -129,6 +140,7 @@ public partial class App : Application
         services.AddSingleton<MainWindow>();
 
         services.AddTransient<DashboardPage>();
+        services.AddTransient<AppsPage>();
         services.AddTransient<CloudflarePage>();
         services.AddTransient<SearchConsolePage>();
         services.AddTransient<BingPage>();

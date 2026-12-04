@@ -88,7 +88,9 @@ public sealed partial class SearchConsolePage : Page
         QueriesPanel.Visibility = tag == "queries" ? Visibility.Visible : Visibility.Collapsed;
         PagesPanel.Visibility = tag == "pages" ? Visibility.Visible : Visibility.Collapsed;
         DevicesPanel.Visibility = tag == "devices" ? Visibility.Visible : Visibility.Collapsed;
-        IndexingPanel.Visibility = tag == "indexing" ? Visibility.Visible : Visibility.Collapsed;
+        var indexing = tag == "indexing";
+        IndexingPanel.Visibility = indexing ? Visibility.Visible : Visibility.Collapsed;
+        ReportContentScrollViewer.Visibility = indexing ? Visibility.Collapsed : Visibility.Visible;
         ViewModel.ActiveTab = tag;
     }
 

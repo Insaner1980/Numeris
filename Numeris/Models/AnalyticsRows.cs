@@ -63,6 +63,8 @@ public sealed class SitemapUrl
         _ => "Not indexed",
     };
 
+    public string IndexingStatusDisplayText => HasInspectionData ? IndexingStatusText : Helpers.DisplayFormat.Missing;
+
     public string CoverageStatusText => string.IsNullOrWhiteSpace(CoverageState)
         ? "—"
         : CoverageState;

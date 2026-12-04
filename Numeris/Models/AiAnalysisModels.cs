@@ -34,7 +34,8 @@ public sealed record AiAction(string? CandidateId, string Title, string Rational
 public sealed record AiAnalysisResponse(int SchemaVersion, string Title, string Summary, AiObservation[] Observations,
     AiHypothesis[] Hypotheses, AiAction[] Actions, string[] LimitationIds);
 public sealed record AiRoute(string Decision, string? Intent, string? Metric, string? ClarificationCode);
-public sealed record AiModelRequest(string Model, string Input, bool Router = false);
+public sealed record AiChatTurn(string Role, string Text);
+public sealed record AiModelRequest(string Model, string Input, bool Router = false, AiChatTurn[]? Conversation = null);
 public sealed record AiTokenUsage(long Input, long Output, long CachedInput, long? CacheWrite = null, long Reasoning = 0);
 public sealed record AiClientResult(string Status, string? Text = null, AiTokenUsage? Usage = null, string? Model = null,
     string? RequestId = null, int RetryAfterSeconds = 0);
@@ -51,4 +52,4 @@ public sealed record AiLocalState(int Version, long Generation, AiPreferences Pr
     public static AiLocalState Empty => new(1, 0, new(), [], [], []);
 }
 public sealed record AiRunResult(AiAnalysisState State, string Message, AiSavedResult? Result = null,
-    AiEvidenceSnapshot? Snapshot = null, bool Saved = false);
+    AiEvidenceSnapshot? Snapshot = null, bool Saved = false, string? ChatText = null);

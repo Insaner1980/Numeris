@@ -200,12 +200,23 @@ try
         Assert(mainBefore.SequenceEqual(SharedHash(databasePath)), "Reader changed main database.");
         Assert(walBefore.SequenceEqual(SharedHash(databasePath + "-wal")), "Reader changed WAL.");
     });
+    Check("desktop schema 12 exposes the same website reports and its actual version", () =>
+    {
+        using (var writer = new SqliteConnection($"Data Source={databasePath};Pooling=False"))
+        {
+            writer.Open();
+            Execute(writer, "PRAGMA user_version=12; CREATE TABLE app_report_rows (details TEXT); INSERT INTO app_report_rows VALUES ('APP_ONLY_SENTINEL');");
+        }
+        var report = Report(store, ReportKind.CloudflareDaily);
+        Assert(report.GetProperty("schemaVersion").GetInt32() == 12, "Actual desktop version is missing.");
+        Assert(!report.GetRawText().Contains("APP_ONLY_SENTINEL", StringComparison.Ordinal), "App rows must stay outside the website report allowlist.");
+    });
     Check("future schemas are rejected without migration", () =>
     {
         using (var writer = new SqliteConnection($"Data Source={databasePath};Pooling=False"))
         {
             writer.Open();
-            Execute(writer, "PRAGMA user_version=12;");
+            Execute(writer, "PRAGMA user_version=13;");
         }
         var before = SHA256.HashData(File.ReadAllBytes(databasePath));
         Throws<InvalidOperationException>(() => store.ListSites());

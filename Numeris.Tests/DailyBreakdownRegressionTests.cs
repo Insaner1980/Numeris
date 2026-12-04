@@ -118,8 +118,8 @@ internal static class DailyBreakdownRegressionTests
                 "Migration must preserve daily traffic");
             Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM web_analytics_sites") == 1,
                 "Migration must preserve configured sites");
-            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 11
-                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key='schema_version'") == "11",
+            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12
+                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key='schema_version'") == "12",
                 "Both schema versions must advance together");
         }).GetAwaiter().GetResult();
     }

@@ -69,7 +69,9 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial List<BarRow> DeviceTotals { get; set; } = new();
     // Indexing
     [ObservableProperty] public partial ObservableCollection<SitemapUrl> SitemapUrls { get; set; } = new();
-    [ObservableProperty] public partial string IndexingSummaryText { get; set; } = "—";
+    [ObservableProperty] public partial string InspectedCountText { get; set; } = DisplayFormat.Missing;
+    [ObservableProperty] public partial string IndexedCountText { get; set; } = DisplayFormat.Missing;
+    [ObservableProperty] public partial string NotIndexedCountText { get; set; } = DisplayFormat.Missing;
     [ObservableProperty] public partial string IndexingDetailText { get; set; } = "";
     [ObservableProperty] public partial bool IsInspectingIndexing { get; set; }
     public SearchConsoleViewModel(
@@ -348,17 +350,14 @@ public sealed partial class SearchConsoleViewModel : ObservableObject, IDisposab
     {
         var active = urls.Where(u => u.RemovedAt is null).ToList();
         var inspected = active.Count(u => u.HasInspectionData);
-        var indexed = active.Count(u => u.IsIndexed);
+        var indexed = active.Count(u => u.HasInspectionData && u.IsIndexed);
         SitemapUrls = new(active);
-        IndexingSummaryText = active.Count switch
-        {
-            0 => "No sitemap data",
-            _ when inspected == 0 => $"{DisplayFormat.Number(active.Count)} URLs in sitemap",
-            _ => $"{DisplayFormat.Number(indexed)} of {DisplayFormat.Number(inspected)} URLs indexed",
-        };
+        InspectedCountText = active.Count == 0 ? DisplayFormat.Missing : DisplayFormat.Number(inspected);
+        IndexedCountText = active.Count == 0 ? DisplayFormat.Missing : DisplayFormat.Number(indexed);
+        NotIndexedCountText = active.Count == 0 ? DisplayFormat.Missing : DisplayFormat.Number(inspected - indexed);
         IndexingDetailText = active.Count switch
         {
-            0 => "Refresh the sitemap on the Health page",
+            0 => "No sitemap data. Refresh the sitemap on the Health page.",
             _ when inspected == 0 => "Not inspected yet. Refresh this tab to run URL Inspection.",
             _ => "Based on URL Inspection of sitemap URLs. Search Console's page indexing report is a separate aggregate and can differ.",
         };

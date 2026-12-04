@@ -21,7 +21,20 @@ public static partial class RawJsonStoragePolicy
     public static string? TrimDetailsJson(string? value)
         => string.IsNullOrEmpty(value) ? value : BoundJson(RedactSecrets(value), MaxDetailsJsonChars);
 
-    private static string RedactSecrets(string value)
+    internal static string TrimAppDetails(string value)
+    {
+        var safe = RedactSecrets(value, redactNamedValues: true);
+        if (safe.Length <= MaxDetailsJsonChars) return safe;
+        // Account for JSON escaping in the retained preview at its worst-case expansion.
+        return JsonSerializer.Serialize(new
+        {
+            truncated = true,
+            originalChars = safe.Length,
+            prefix = safe[..((MaxDetailsJsonChars - 256) / 6)],
+        });
+    }
+
+    private static string RedactSecrets(string value, bool redactNamedValues = false)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -31,7 +44,7 @@ public static partial class RawJsonStoragePolicy
         try
         {
             var node = JsonNode.Parse(value);
-            node = RedactNode(node);
+            node = RedactNode(node, redactNamedValues);
             return node?.ToJsonString() ?? value;
         }
         catch (JsonException)
@@ -40,11 +53,14 @@ public static partial class RawJsonStoragePolicy
         }
     }
 
-    private static JsonNode? RedactNode(JsonNode? node)
+    private static JsonNode? RedactNode(JsonNode? node, bool redactNamedValues)
     {
         switch (node)
         {
             case JsonObject obj:
+                if (redactNamedValues && obj["key"] is JsonValue key && key.TryGetValue<string>(out var name)
+                    && IsSensitivePropertyName(name) && obj.ContainsKey("value"))
+                    obj["value"] = RedactedSecret;
                 foreach (var property in obj.ToList())
                 {
                     if (IsSensitivePropertyName(property.Key))
@@ -53,7 +69,7 @@ public static partial class RawJsonStoragePolicy
                     }
                     else
                     {
-                        RedactChild(property.Value, redacted => obj[property.Key] = redacted);
+                        RedactChild(property.Value, redacted => obj[property.Key] = redacted, redactNamedValues);
                     }
                 }
                 return obj;
@@ -61,7 +77,7 @@ public static partial class RawJsonStoragePolicy
                 for (var i = 0; i < array.Count; i++)
                 {
                     var index = i;
-                    RedactChild(array[i], redacted => array[index] = redacted);
+                    RedactChild(array[i], redacted => array[index] = redacted, redactNamedValues);
                 }
                 return array;
             case JsonValue valueNode when valueNode.TryGetValue<string>(out var text):
@@ -71,7 +87,7 @@ public static partial class RawJsonStoragePolicy
         }
     }
 
-    private static void RedactChild(JsonNode? node, Action<JsonNode?> replace)
+    private static void RedactChild(JsonNode? node, Action<JsonNode?> replace, bool redactNamedValues)
     {
         if (node is JsonValue valueNode && valueNode.TryGetValue<string>(out var text))
         {
@@ -79,7 +95,7 @@ public static partial class RawJsonStoragePolicy
             return;
         }
 
-        RedactNode(node);
+        RedactNode(node, redactNamedValues);
     }
 
     private static bool IsSensitivePropertyName(string name)
@@ -99,7 +115,7 @@ public static partial class RawJsonStoragePolicy
             || normalized.EndsWith("subscriptionkey", StringComparison.Ordinal);
     }
 
-    private static string RedactSecretText(string value)
+    internal static string RedactSecretText(string value)
     {
         var redacted = QuerySecretRegex().Replace(value, match =>
         {

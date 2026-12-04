@@ -165,7 +165,7 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
                                waDailyTask, waReferrersTask, waPagesTask, waCountriesTask);
             if (_disposed || loadVersion != _loadVersion) return;
 
-            BuildTrafficTab(await trafficTask, await previousTrafficTask, range.Days, await coverageTask, await countriesTask, await pagesTask);
+            BuildTrafficTab(await trafficTask, await previousTrafficTask, range, await coverageTask, await countriesTask, await pagesTask);
             BuildCacheTab(await cacheTask);
             BuildSecurityTab(await securityTask);
             BuildStatusCodesTab(await statusTask);
@@ -234,15 +234,18 @@ public sealed partial class CloudflareViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void BuildTrafficTab(List<TrafficDay> rows, IReadOnlyList<TrafficDay> previousRows, int days,
+    private void BuildTrafficTab(List<TrafficDay> rows, IReadOnlyList<TrafficDay> previousRows, DateRange range,
         bool completeSites, IReadOnlyList<CountryData> countries, IReadOnlyList<PageData> pages)
     {
-        var dates = DateSeries.ContinuousDates(rows.Select(row => row.Date));
+        var days = range.Days;
+        var dates = _shell.SelectedPeriod == Period.All
+            ? DateSeries.ContinuousDates(rows.Select(row => row.Date))
+            : DateSeries.ContinuousDates([range.Start.ToString(DateFormat, CultureInfo.InvariantCulture), range.End.ToString(DateFormat, CultureInfo.InvariantCulture)]);
         var visitors = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.UniqueVisitors));
         var pageviews = DateSeries.Align(dates, DateSeries.SumByDate(rows, row => row.Date, row => row.Pageviews));
         TrafficSeries = new ISeries[]
             {
-                ChartTheme.CreateVolumeSeries("Visitors", visitors, SeriesEmphasis.Primary, DateSeries.LatestIndex(visitors)),
+                ChartTheme.CreateTrafficVisitorsSeries(visitors),
                 ChartTheme.CreateVolumeSeries("Pageviews", pageviews, SeriesEmphasis.Secondary),
             };
         TrafficXAxes = new[] { ChartTheme.StyleXAxis(new Axis { Labels = DateSeries.Labels(dates) }) };

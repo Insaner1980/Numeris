@@ -181,29 +181,13 @@ public sealed partial class DashboardPage : Page
         await Analysis.OpenAsync(request);
         AnalysisPanel.FocusPanel();
     }
-    private async void AiBriefing_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Briefing, sender);
+    private async void AskAi_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Question, sender);
     private async void AnalyzePage_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Page, sender);
-    private async void ExplainMetric_Click(object sender, RoutedEventArgs e) => await OpenAnalysisAsync(AiFeature.Change, sender, (sender as FrameworkElement)?.Tag as string);
     private async void ExplainFinding_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is InsightCard card) await OpenAnalysisAsync(AiFeature.Change, sender, finding: card.Priority.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if ((sender as FrameworkElement)?.Tag is not InsightCard card) return;
+        await OpenAnalysisAsync(AiFeature.Question, sender);
+        Analysis.Draft = "Can you explain this observation? " + card.WhyShown;
     }
     private void Analysis_Close(object? sender, EventArgs e) { Analysis.Close(); _analysisTrigger?.Focus(FocusState.Programmatic); }
-    private async void Analysis_Back(object? sender, EventArgs e)
-    {
-        Analysis.Close();
-        if (_analysisPage is { } page) await PageDetail.OpenAsync(page.Domain, page.Path);
-        ClosePanelButton.Focus(FocusState.Programmatic);
-    }
-    private async void Analysis_Evidence(object? sender, Numeris.Controls.AiEvidenceEventArgs e)
-    {
-        var fact = e.Fact;
-        if (fact.Target.Path is not null && fact.Target.Page == "dashboard")
-        { Analysis.Close(); await PageDetail.OpenAsync(fact.Target.Domain, fact.Target.Path); return; }
-        var range = Shell.SelectedPeriod.ToDateRange();
-        if (Analysis.Request is { } request && (range.Start != request.Scope.Start || range.End != request.Scope.End))
-        { Analysis.Status = "The source report uses a different available date selection. The captured evidence remains above."; return; }
-        Shell.SelectedDomain = fact.Target.Domain;
-        Shell.NavigateTo(fact.Target.Page, fact.Target.Tab);
-    }
 }

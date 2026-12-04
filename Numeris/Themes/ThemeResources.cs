@@ -23,6 +23,14 @@ public static class ThemeResources
     /// <summary>x:Bind-funktio: valittu taulukkorivi erottuu kontrollipinnalla, muut ovat läpinäkyviä.</summary>
     public static Brush RowBackground(bool selected) => Brush(selected ? "ControlSurfaceBrush" : "TransparentLayerBrush");
 
+    public static Brush IndexingStatusBrush(string status)
+        => Brush(status switch
+        {
+            "Not indexed" => "DangerBrush",
+            "Indexed" => "NumerisTextPrimaryBrush",
+            _ => "NumerisTextTertiaryBrush",
+        });
+
     public static Color Color(string key)
     {
         if (Application.Current?.Resources.TryGetValue(key, out var value) == true && value is Color color)

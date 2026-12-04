@@ -27,14 +27,8 @@
                         <Setter Target="PeriodSelector.HorizontalAlignment" Value="Stretch" />
                         <Setter Target="ToolbarActionRow.HorizontalAlignment" Value="Stretch" />
                         <Setter Target="ToolbarPeriodColumn.Width" Value="*" />
-                        <Setter Target="TrafficHeroCard.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="AttentionCard.(Grid.Row)" Value="1" />
-                        <Setter Target="AttentionCard.(Grid.Column)" Value="0" />
-                        <Setter Target="AttentionCard.(Grid.ColumnSpan)" Value="2" />
-                        <Setter Target="HeroStats.(Grid.Row)" Value="1" />
-                        <Setter Target="HeroStats.(Grid.Column)" Value="0" />
-                        <Setter Target="HeroStats.Orientation" Value="Horizontal" />
-                        <Setter Target="HeroStats.Width" Value="Auto" />
+                        <Setter Target="OverviewTitle.FontSize" Value="36" />
+                        <Setter Target="HeroValue.FontSize" Value="52" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="WideLayout">
@@ -52,14 +46,18 @@
                         <Setter Target="PeriodSelector.HorizontalAlignment" Value="Left" />
                         <Setter Target="ToolbarActionRow.HorizontalAlignment" Value="Left" />
                         <Setter Target="ToolbarPeriodColumn.Width" Value="Auto" />
-                        <Setter Target="TrafficHeroCard.(Grid.ColumnSpan)" Value="1" />
-                        <Setter Target="AttentionCard.(Grid.Row)" Value="0" />
-                        <Setter Target="AttentionCard.(Grid.Column)" Value="1" />
-                        <Setter Target="AttentionCard.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="ChartCardGrid.RowSpacing" Value="0" />
+                        <Setter Target="HeroSummaryColumn.Width" Value="0.9*" />
+                        <Setter Target="HeroChartColumn.Width" Value="2.8*" />
+                        <Setter Target="HeroStatsColumn.Width" Value="1.25*" />
+                        <Setter Target="TrafficChartHost.(Grid.Row)" Value="0" />
+                        <Setter Target="TrafficChartHost.(Grid.Column)" Value="1" />
+                        <Setter Target="TrafficChartHost.(Grid.ColumnSpan)" Value="1" />
                         <Setter Target="HeroStats.(Grid.Row)" Value="0" />
-                        <Setter Target="HeroStats.(Grid.Column)" Value="1" />
-                        <Setter Target="HeroStats.Orientation" Value="Vertical" />
-                        <Setter Target="HeroStats.Width" Value="220" />
+                        <Setter Target="HeroStats.(Grid.Column)" Value="2" />
+                        <Setter Target="HeroStats.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="HeroStats.BorderThickness" Value="1,0,0,0" />
+                        <Setter Target="HeroStats.Padding" Value="20,0,0,0" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -86,7 +84,7 @@
                                 Grid.Column="0"
                                 Spacing="2"
                                 VerticalAlignment="Center">
-                        <TextBlock Text="Overview"
+                        <TextBlock x:Name="OverviewTitle" Text="Overview"
                                    Style="{StaticResource PageTitleTextBlockStyle}" />
                         <TextBlock x:Name="LastSyncText"
                                    Text="{x:Bind ViewModel.LastSyncText, Mode=OneWay}"
@@ -106,14 +104,8 @@
                                   AutomationProperties.Name="Domain"
                                   IsEnabled="{x:Bind ViewModel.CanRefresh, Mode=OneWay}"
                                   SelectionChanged="DomainCombo_SelectionChanged" />
-                        <CommandBar DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True" Background="Transparent">
-                            <AppBarButton x:Name="AiBriefingButton" Label="AI briefing" Click="AiBriefing_Click" AutomationProperties.Name="AI briefing" />
-                            <CommandBar.SecondaryCommands>
-                                <AppBarButton Label="Explain visitor change" Tag="visitors" Click="ExplainMetric_Click" />
-                                <AppBarButton Label="Explain Google click change" Tag="google_clicks" Click="ExplainMetric_Click" />
-                                <AppBarButton Label="Explain Bing click change" Tag="bing_clicks" Click="ExplainMetric_Click" />
-                            </CommandBar.SecondaryCommands>
-                        </CommandBar>
+                        <Button x:Name="AskAiButton" Content="AI chat" VerticalAlignment="Center"
+                                Click="AskAi_Click" AutomationProperties.Name="Open AI chat" />
                         <Grid x:Name="ToolbarActionRow"
                               ColumnSpacing="8"
                               HorizontalAlignment="Left">
@@ -172,76 +164,54 @@
                 </StackPanel>
             </Border>
 
-            <Grid Style="{StaticResource ResponsiveTwoColumnGridStyle}"
-                  Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <StackPanel Spacing="{StaticResource PageSectionSpacing}"
+                        Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}">
 
-                <Border x:Name="TrafficHeroCard"
-                        Grid.Row="0"
-                        Grid.Column="0"
-                        Style="{StaticResource ChartCardBorderStyle}"
-                        MinHeight="{StaticResource ReportHeroMinHeight}">
-                    <Grid x:Name="ChartCardGrid" ColumnSpacing="{StaticResource Space8}" RowSpacing="{StaticResource Space6}">
+                <Border x:Name="TrafficHeroCard" Style="{StaticResource ChartCardBorderStyle}">
+                    <Grid x:Name="ChartCardGrid" ColumnSpacing="{StaticResource Space4}" RowSpacing="{StaticResource Space4}">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition x:Name="HeroSummaryColumn" Width="*" />
+                            <ColumnDefinition x:Name="HeroChartColumn" Width="0" />
+                            <ColumnDefinition x:Name="HeroStatsColumn" Width="0" />
                         </Grid.ColumnDefinitions>
-                        <Grid Grid.Column="0" RowSpacing="4">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0"
-                                       Text="{x:Bind ViewModel.VisitorsLabel, Mode=OneWay}"
-                                       Style="{StaticResource KpiLabelTextStyle}" />
-                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="{StaticResource Space3}">
-                                <TextBlock Text="{x:Bind ViewModel.VisitorsTotal, Mode=OneWay}"
-                                           Style="{StaticResource HeroValueTextStyle}"
-                                           VerticalAlignment="Center" />
-                                <controls:DeltaBadge Value="{x:Bind ViewModel.VisitorsChangeValue, Mode=OneWay}"
-                                                     Suffix="%"
-                                                     ShowSign="True"
-                                                     Visibility="{x:Bind ViewModel.VisitorsChangeVisibility, Mode=OneWay}"
-                                                     VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Grid.Row="2"
-                                       Text="{x:Bind ViewModel.VisitorsDetail, Mode=OneWay}"
-                                       Style="{StaticResource MetaTextStyle}" />
-                            <Border Grid.Row="3"
-                                    x:Name="TrafficChartHost"
-                                    MinHeight="{StaticResource ReportSecondaryChartHeight}"
-                                    Margin="0,12,0,0"
-                                    Background="Transparent" />
-                        </Grid>
-                        <StackPanel x:Name="HeroStats"
-                                    Grid.Column="1"
-                                    Width="220"
-                                    Spacing="{StaticResource Space6}"
-                                    VerticalAlignment="Center">
-                            <controls:KpiCard x:Name="SearchClicksStat"
+                        <StackPanel VerticalAlignment="Center" Spacing="{StaticResource Space1}">
+                            <TextBlock Text="{x:Bind ViewModel.VisitorsLabel, Mode=OneWay}"
+                                       Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                                <TextBlock x:Name="HeroValue" Text="{x:Bind ViewModel.VisitorsTotal, Mode=OneWay}"
+                                           Style="{StaticResource HeroValueTextStyle}" />
+                            </Viewbox>
+                            <controls:DeltaBadge Value="{x:Bind ViewModel.VisitorsChangeValue, Mode=OneWay}"
+                                                 Suffix="%" ShowSign="True"
+                                                 Visibility="{x:Bind ViewModel.VisitorsChangeVisibility, Mode=OneWay}"
+                                                 HorizontalAlignment="Left" />
+                            <TextBlock Text="{x:Bind ViewModel.VisitorsDetail, Mode=OneWay}"
+                                       Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Border x:Name="TrafficChartHost" Grid.Row="1" Grid.ColumnSpan="3"
+                                MinHeight="220" Background="Transparent"
+                                AutomationProperties.Name="Visitors over time" />
+                        <StackPanel x:Name="HeroStats" Grid.Row="2" Grid.ColumnSpan="3"
+                                    BorderBrush="{ThemeResource NumerisDividerBrush}" BorderThickness="0,1,0,0"
+                                    Padding="0,12,0,0" VerticalAlignment="Center">
+                            <controls:KpiCard x:Name="SearchClicksStat" Inline="True"
                                               Label="Search clicks"
                                               Value="{x:Bind ViewModel.SearchClicksTotal, Mode=OneWay}"
                                               Detail="{x:Bind ViewModel.SearchClicksDetail, Mode=OneWay}"
                                               SurfaceStyle="{StaticResource KpiFlatSurfaceStyle}" />
-                            <controls:KpiCard x:Name="IndexedStat"
-                                              Label="Indexed pages"
+                            <Rectangle Style="{StaticResource DividerStyle}" />
+                            <controls:KpiCard x:Name="IndexedStat" Inline="True"
+                                              Label="Indexed URLs"
                                               Value="{x:Bind ViewModel.IndexedShare, Mode=OneWay}"
                                               Detail="{x:Bind ViewModel.IndexedDetail, Mode=OneWay}"
                                               SurfaceStyle="{StaticResource KpiFlatSurfaceStyle}" />
-                            <controls:KpiCard x:Name="UptimeStat"
+                            <Rectangle Style="{StaticResource DividerStyle}" />
+                            <controls:KpiCard x:Name="UptimeStat" Inline="True"
                                               Label="Uptime"
                                               Value="{x:Bind ViewModel.UptimeShare, Mode=OneWay}"
                                               Detail="{x:Bind ViewModel.UptimeDetail, Mode=OneWay}"
@@ -250,15 +220,15 @@
                     </Grid>
                 </Border>
 
-                <Border x:Name="AttentionCard"
-                        Grid.Row="0"
-                        Grid.Column="1"
-                        Style="{StaticResource ContentCardBorderStyle}"
-                        AutomationProperties.Name="Overview insights">
-                    <StackPanel Spacing="{StaticResource Space3}">
-                        <controls:CardHeader Title="Needs attention"
-                                             Subtitle="{x:Bind ViewModel.InsightsSummaryText, Mode=OneWay}"
-                                             Summary="{x:Bind ViewModel.AttentionCountText, Mode=OneWay}" />
+                <StackPanel x:Name="AttentionCard" Spacing="{StaticResource Space3}"
+                            AutomationProperties.Name="Overview insights">
+                    <controls:CardHeader Title="Needs attention"
+                                         Summary="{x:Bind ViewModel.AttentionCountText, Mode=OneWay}" />
+                    <Border Style="{StaticResource ContentCardBorderStyle}" Padding="16,0">
+                      <StackPanel>
+                        <TextBlock Text="{x:Bind ViewModel.InsightsSummaryText, Mode=OneWay}"
+                                   Style="{StaticResource BodyTextStyle}" Padding="0,16"
+                                   Visibility="{x:Bind helpers:EmptyState.WhenEmpty(ViewModel.Insights.Count), Mode=OneWay}" />
                         <ListView x:Name="AttentionList"
                                   ItemsSource="{x:Bind ViewModel.Insights, Mode=OneWay}"
                                   Style="{StaticResource ClickablePlainListViewStyle}"
@@ -267,15 +237,39 @@
                                   ItemClick="AttentionList_ItemClick">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="models:InsightCard">
-                                    <Border BorderBrush="{StaticResource NumerisDividerBrush}"
+                                    <Border BorderBrush="{ThemeResource NumerisDividerBrush}"
                                             BorderThickness="0,1,0,0"
                                             Padding="8,14,8,14"
                                             AutomationProperties.Name="Insight row"
                                             ToolTipService.ToolTip="{x:Bind Message, Mode=OneTime}">
                                         <Grid ColumnSpacing="{StaticResource Space4}">
+                                            <VisualStateManager.VisualStateGroups>
+                                                <VisualStateGroup>
+                                                    <VisualState x:Name="StackedInsight">
+                                                        <VisualState.StateTriggers>
+                                                            <AdaptiveTrigger MinWindowWidth="0" />
+                                                        </VisualState.StateTriggers>
+                                                        <VisualState.Setters>
+                                                            <Setter Target="ExplainInsightButton.(Grid.Row)" Value="1" />
+                                                            <Setter Target="ExplainInsightButton.(Grid.Column)" Value="1" />
+                                                            <Setter Target="ExplainInsightButton.Margin" Value="0,8,0,0" />
+                                                        </VisualState.Setters>
+                                                    </VisualState>
+                                                    <VisualState x:Name="InlineInsight">
+                                                        <VisualState.StateTriggers>
+                                                            <AdaptiveTrigger MinWindowWidth="{StaticResource WideBreakpoint}" />
+                                                        </VisualState.StateTriggers>
+                                                    </VisualState>
+                                                </VisualStateGroup>
+                                            </VisualStateManager.VisualStateGroups>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="{StaticResource AttentionPillColumnWidth}" />
                                                 <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <controls:StatusPill Grid.Column="0"
@@ -293,48 +287,35 @@
                                                 <TextBlock Text="{x:Bind Target.LinkText, Mode=OneTime}"
                                                            Style="{StaticResource MetaTextStyle}"
                                                            TextWrapping="WrapWholeWords"
-                                                           Foreground="{StaticResource NumerisTextSecondaryBrush}"
+                                                           Foreground="{ThemeResource NumerisTextSecondaryBrush}"
                                                            Margin="0,4,0,0" />
-                                                <Button Content="Explain this change" Tag="{x:Bind}" Click="ExplainFinding_Click" AutomationProperties.Name="Explain this attention item" />
                                             </StackPanel>
-                                            <FontIcon Grid.Column="2"
+                                            <Button x:Name="ExplainInsightButton" Grid.Column="2" Content="Explain this change" HorizontalAlignment="Left" Tag="{x:Bind}"
+                                                    Click="ExplainFinding_Click" VerticalAlignment="Center"
+                                                    AutomationProperties.Name="Explain this attention item" />
+                                            <FontIcon Grid.Column="3"
                                                       Glyph="&#xE76C;"
                                                       FontSize="12"
                                                       VerticalAlignment="Center"
-                                                      Foreground="{StaticResource NumerisTextTertiaryBrush}" />
+                                                      Foreground="{ThemeResource NumerisTextTertiaryBrush}" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <Border x:Name="SearchChartCard"
-                    Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}"
-                    Style="{StaticResource ChartCardBorderStyle}">
-                <StackPanel Spacing="{StaticResource Space4}">
-                    <controls:CardHeader Title="Search clicks" Subtitle="Google and Bing" />
-                    <TextBlock Text="{x:Bind ViewModel.SearchClicksTotal, Mode=OneWay}"
-                               Style="{StaticResource HeroValueTextStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.SearchClicksDetail, Mode=OneWay}"
-                               Style="{StaticResource MetaTextStyle}" />
-                    <Border x:Name="SearchChartHost" MinHeight="{StaticResource ReportSecondaryChartHeight}"
-                            AutomationProperties.Name="Google and Bing search clicks over time" />
+                      </StackPanel>
+                    </Border>
                 </StackPanel>
-            </Border>
+            </StackPanel>
 
-            <Border x:Name="SitesCard"
-                    Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}"
-                    Style="{StaticResource ContentCardBorderStyle}"
-                    Padding="0,20,0,8">
-                <StackPanel Spacing="{StaticResource Space3}">
-                    <controls:CardHeader Title="Sites"
-                                         Subtitle="{x:Bind ViewModel.SitesSubtitle, Mode=OneWay}"
-                                         Summary="Select a site to focus the overview"
-                                         Margin="24,0,24,0" />
-                        <ListView x:Name="SitesList"
+            <StackPanel x:Name="SitesCard" Spacing="{StaticResource Space3}"
+                        Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}">
+                <controls:CardHeader Title="Sites"
+                                     Subtitle="{x:Bind ViewModel.SitesSubtitle, Mode=OneWay}" />
+                <Border Style="{StaticResource ContentCardBorderStyle}" Padding="0,8">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                                  VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                        <ListView x:Name="SitesList" MinWidth="916"
                                   ItemsSource="{x:Bind ViewModel.Sites, Mode=OneWay}"
                                   Style="{StaticResource ClickableDataListViewStyle}"
                                   Background="Transparent"
@@ -387,12 +368,9 @@
                                             <ColumnDefinition Width="{StaticResource PortfolioCompactColumnWidth}" />
                                             <ColumnDefinition Width="{StaticResource PortfolioCompactColumnWidth}" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource Space3}" VerticalAlignment="Center">
-                                            <Border Style="{StaticResource SiteMonogramBorderStyle}">
-                                                <TextBlock Text="{x:Bind Initial}" Style="{StaticResource SiteMonogramTextStyle}" />
-                                            </Border>
-                                            <TextBlock Text="{x:Bind Domain}" Style="{StaticResource DataTableCellTextBlockStyle}" VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        <TextBlock Grid.Column="0" Text="{x:Bind Domain}"
+                                                   Style="{StaticResource DataTableCellTextBlockStyle}"
+                                                   FontWeight="SemiBold" ToolTipService.ToolTip="{x:Bind Domain}" />
                                         <TextBlock Grid.Column="1" Text="{x:Bind VisitorsText}" Style="{StaticResource DataTableNumberTextBlockStyle}" FontWeight="SemiBold" />
                                         <controls:Sparkline Grid.Column="2" Values="{x:Bind Trend}" Height="28" VerticalAlignment="Center" />
                                         <controls:DeltaBadge Grid.Column="3"
@@ -402,7 +380,7 @@
                                                              HorizontalAlignment="Right"
                                                              VerticalAlignment="Center"
                                                              Visibility="{x:Bind HasChange}" />
-                                        <TextBlock Grid.Column="3" Text="—" Style="{StaticResource DataTableNumberTextBlockStyle}" Foreground="{StaticResource NumerisTextTertiaryBrush}" Visibility="{x:Bind HasNoChange}" />
+                                        <TextBlock Grid.Column="3" Text="—" Style="{StaticResource DataTableNumberTextBlockStyle}" Foreground="{ThemeResource NumerisTextTertiaryBrush}" Visibility="{x:Bind HasNoChange}" />
                                         <TextBlock Grid.Column="4" Text="{x:Bind GoogleClicksText}" Style="{StaticResource DataTableNumberTextBlockStyle}" />
                                         <TextBlock Grid.Column="5" Text="{x:Bind BingClicksText}" Style="{StaticResource DataTableNumberTextBlockStyle}" />
                                         <controls:StatusPill Grid.Column="6" Status="{x:Bind VitalsStatus}" />
@@ -412,8 +390,9 @@
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
-                </StackPanel>
-            </Border>
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
 
             <Border x:Name="TopPagesCard"
                     Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}"
@@ -481,6 +460,20 @@
                 </StackPanel>
             </Border>
 
+            <Border x:Name="SearchChartCard"
+                    Visibility="{x:Bind ViewModel.HasReportContent, Mode=OneWay}"
+                    Style="{StaticResource ChartCardBorderStyle}">
+                <StackPanel Spacing="{StaticResource Space4}">
+                    <controls:CardHeader Title="Search clicks" Subtitle="Google and Bing" />
+                    <TextBlock Text="{x:Bind ViewModel.SearchClicksTotal, Mode=OneWay}"
+                               Style="{StaticResource HeroValueTextStyle}" />
+                    <TextBlock Text="{x:Bind ViewModel.SearchClicksDetail, Mode=OneWay}"
+                               Style="{StaticResource MetaTextStyle}" />
+                    <Border x:Name="SearchChartHost" MinHeight="{StaticResource ReportSecondaryChartHeight}"
+                            AutomationProperties.Name="Google and Bing search clicks over time" />
+                </StackPanel>
+            </Border>
+
             </StackPanel>
         </ScrollViewer>
 
@@ -499,7 +492,7 @@
                 <Grid Grid.Row="0"
                       Padding="24,20,16,16"
                       ColumnSpacing="{StaticResource Space2}"
-                      BorderBrush="{StaticResource NumerisDividerBrush}"
+                      BorderBrush="{ThemeResource NumerisDividerBrush}"
                       BorderThickness="0,0,0,1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -646,7 +639,7 @@
                         </StackPanel>
 
                         <Border Style="{StaticResource ContentCardBorderStyle}"
-                                Background="{StaticResource ControlSurfaceBrush}"
+                                Background="{ThemeResource ControlSurfaceBrush}"
                                 BorderThickness="0"
                                 Padding="16"
                                 Visibility="{x:Bind PageDetail.HasTopOpportunity, Mode=OneWay}">
@@ -662,6 +655,6 @@
         <controls:AiAnalysisPanel x:Name="AnalysisPanel" HorizontalAlignment="Right"
                                   Width="{StaticResource AiPanelPreferredWidth}" MaxWidth="{StaticResource AiPanelMaxWidth}"
                                   Margin="{StaticResource AiPanelMargin}" Visibility="{x:Bind Analysis.IsOpen, Mode=OneWay}"
-                                  CloseRequested="Analysis_Close" BackRequested="Analysis_Back" EvidenceRequested="Analysis_Evidence" />
+                                  CloseRequested="Analysis_Close" />
     </Grid>
 </Page>

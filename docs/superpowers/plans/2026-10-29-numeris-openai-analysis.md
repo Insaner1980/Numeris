@@ -124,7 +124,7 @@ The page panel's query list uses the latest stored query interval, which can dif
 
 Some existing presentation projections use zero defaults. The AI evidence reader must retain source availability separately so that a display-friendly default never becomes an invented observation.
 
-`TESTING_AND_MAINTAINABILITY.md` contains legacy advice about mock seeding and future test-framework changes. Current AGENTS.md and implementation take precedence. Neither recommendation is part of this plan.
+`TESTING_AND_MAINTAINABILITY.md` consolidates dated test receipts and remaining acceptance limits as of 2026-10-30. Its former mock-seeding and test-framework migration proposals were retired. Current AGENTS.md and implementation take precedence; neither proposal is part of this plan.
 
 ## 3. Experience specification
 

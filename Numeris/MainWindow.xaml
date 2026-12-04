@@ -15,7 +15,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid Background="{StaticResource AppBackgroundBrush}">
+    <Grid Background="{ThemeResource AppBackgroundBrush}" RequestedTheme="Dark">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -40,6 +40,9 @@
                                    Height="20"
                                    Source="ms-appx:///Assets/Icons/overview-filled.png" />
                     </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Tag="apps" Content="Apps">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8EC;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Tag="cloudflare" Content="Cloudflare">
                     <NavigationViewItem.Icon>
@@ -111,6 +114,7 @@
               Grid.Row="0"
               Height="{StaticResource AppTitleBarHeight}"
               Padding="{StaticResource AppTitleBarPadding}"
+              BorderBrush="{ThemeResource NumerisDividerBrush}" BorderThickness="0,0,0,1"
               Background="Transparent">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource Space2}" VerticalAlignment="Center">
                 <controls:NumerisLogo Width="{StaticResource AppTitleLogoSize}" Height="{StaticResource AppTitleLogoSize}" />
@@ -123,7 +127,7 @@
         <Grid x:Name="StartupSplash"
               Loaded="StartupSplash_Loaded"
               Grid.Row="1"
-              Background="{StaticResource AppBackgroundBrush}"
+              Background="{ThemeResource AppBackgroundBrush}"
               AutomationProperties.Name="Starting Numeris">
             <StackPanel x:Name="SplashContent"
                         Opacity="0"

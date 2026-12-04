@@ -41,6 +41,7 @@ internal static partial class AiClientRegressionTests
         result = client.GenerateAsync(new("gpt-6-luna", "{}"), "synthetic-test-credential", CancellationToken.None).GetAwaiter().GetResult();
         AiEvidenceRegressionTests.Require(result.Status == "invalid", "Oversized responses are rejected");
         ValidateOutputs();
+        AiStreamingRegressionTests.Run();
         AiEvaluationRegressionTests.Run();
     }
 

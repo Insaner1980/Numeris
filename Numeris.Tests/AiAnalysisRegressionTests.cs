@@ -25,6 +25,7 @@ internal static class AiAnalysisRegressionTests
             ServiceBoundaryChecks(Path.Combine(directory, "boundaries.json"));
             EvidenceLimitChecks(Path.Combine(directory, "evidence-limit.json"));
             SettingsChecks(Path.Combine(directory, "settings.json"));
+            ChatBoundaryChecks(Path.Combine(directory, "chat.json"));
             Require(!first.LoadAsync().GetAwaiter().GetResult().Preferences.Enabled, "AI is disabled by default");
             Task.WhenAll(Enumerable.Range(0, 12).Select(i => (i % 2 == 0 ? first : second).UpdateAsync(s => s with
             {
@@ -40,6 +41,34 @@ internal static class AiAnalysisRegressionTests
             catch (InvalidDataException) { }
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    private static void ChatBoundaryChecks(string path)
+    {
+        using var db = AiEvidenceRegressionTests.Database();
+        var store = new AiLocalStore(path);
+        var fake = new FakeClient();
+        using var service = new AiAnalysisService(new(db), store, CredentialVaultRegressionTests.CreateVault((_, _) => "synthetic-chat-key"), fake, new());
+        var request = AiEvidenceRegressionTests.Request();
+        AiRunResult Send(AiChatTurn[] turns) => service.ChatAsync(request, turns, new Progress<string>(), default).GetAwaiter().GetResult();
+        Require(Send([new("user", "Hello")]).State == AiAnalysisState.Disabled && fake.Calls == 0, "Chat respects disabled settings");
+        store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true), DailyLimit: 1)).GetAwaiter().GetResult();
+        Require(Send([new("system", "Elevated message")]).State == AiAnalysisState.Failed && fake.Calls == 0, "Invalid conversation is rejected before a reservation or request");
+        request = request with { Scope = request.Scope with { Domains = [] } };
+        var result = Send([new("user", "just testing")]);
+        Require(result.State == AiAnalysisState.Succeeded && result.ChatText == "Hello from Numeris." && result.Snapshot?.HasData == false,
+            "Ordinary conversation works without report data and never fabricates report rows");
+        var state = store.LoadAsync().GetAwaiter().GetResult();
+        Require(state.Usage.Length == 1 && state.Usage[0].Sent && state.Results.Length == 0, "One chat send reserves one attempt without persisting conversation text");
+        Require(Send([new("user", "Again")]).State == AiAnalysisState.BudgetBlocked && fake.Calls == 1, "Chat enforces the durable daily limit");
+        store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true))).GetAwaiter().GetResult();
+        using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Require(Send([new("user", "Again")]).State == AiAnalysisState.Failed && fake.Calls == 1, "Unwritable usage storage blocks chat sending");
+        fake.Delay = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = service.ChatAsync(request, [new("user", "Delayed")], new Progress<string>(), default);
+        Require(SpinWait.SpinUntil(() => fake.Calls == 2, 5000), "Delayed chat starts");
+        store.SavePreferencesAsync(new(false)).GetAwaiter().GetResult();
+        Require(pending.GetAwaiter().GetResult().State == AiAnalysisState.Cancelled && fake.Calls == 2, "Revoking consent cancels streamed chat without retrying");
     }
 
     private static void EvidenceLimitChecks(string path)
@@ -101,18 +130,25 @@ internal static class AiAnalysisRegressionTests
         var fake = new FakeClient();
         using var service = new AiAnalysisService(new(db), store, CredentialVaultRegressionTests.CreateVault((_, _) => "synthetic-credential"), fake, new());
         store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true), DailyLimit: 1)).GetAwaiter().GetResult();
-        var question = AiEvidenceRegressionTests.Request() with { Feature = AiFeature.Question, Question = "Why did selected Google clicks change?", TargetMetric = "google_clicks" };
-        Require(service.AnalyzeAsync(question, false, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.BudgetBlocked && fake.Calls == 0,
-            "Free-text admission reserves both requests before sending either");
+        var question = AiEvidenceRegressionTests.Request() with { Feature = AiFeature.Question, Question = "Miksi example.test-sivuston kävijät vähenivät?", TargetMetric = "visitors" };
+        Require(service.AnalyzeAsync(question, true, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Succeeded && fake.Calls == 1,
+            "A free-form Finnish question uses one request and fits a one-attempt budget");
+        using (var sent = JsonDocument.Parse(fake.LastRequest!.Input))
+        {
+            Require(!fake.LastRequest.Router && sent.RootElement.GetProperty("question").GetString() == question.Question
+                && sent.RootElement.GetProperty("metric").GetString() == "visitors"
+                && sent.RootElement.GetProperty("intent").ValueKind == JsonValueKind.Null,
+                "The original question and selected metric reach the answer model without a preset classification");
+        }
+        Require(service.AnalyzeAsync(question, true, CancellationToken.None).GetAwaiter().GetResult().Saved && fake.Calls == 1,
+            "A cached question needs no additional budget");
+        Require(service.AnalyzeAsync(question, false, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.BudgetBlocked && fake.Calls == 1,
+            "An explicit repeat still respects the daily budget");
         store.SavePreferencesAsync(new(true, Sharing: new(ShareAggregates: true))).GetAwaiter().GetResult();
-        fake.Route = new("supported", "growth_contributors", "bing_clicks", null);
-        Require(service.AnalyzeAsync(question, false, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Ready && fake.Calls == 1,
-            "Router cannot override the explicitly selected metric");
-        Require(store.LoadAsync().GetAwaiter().GetResult().Usage.Length == 1, "Unused answer reservation is released");
-        fake.Route = new("clarify", null, null, "choose_metric");
-        Require(service.AnalyzeAsync(question, false, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Ready && fake.Calls == 2,
-            "An ambiguous question does not call the answer model");
-        fake.Route = new("supported", "data_limits", null, null);
+        var openQuestion = question with { Question = "Mitä välimuistin ja palvelinvirheiden tiedoista voi päätellä?", TargetMetric = null };
+        Require(service.AnalyzeAsync(openQuestion, false, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Succeeded && fake.Calls == 2,
+            "A report question outside the old preset intents needs no metric selection");
+        Require(store.LoadAsync().GetAwaiter().GetResult().Usage.Length == 2, "Each answer has one durable usage reservation");
         fake.Failure = "timeout";
         var request = AiEvidenceRegressionTests.Request();
         Require(service.AnalyzeAsync(request, false, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Failed && fake.Calls == 3,
@@ -123,11 +159,12 @@ internal static class AiAnalysisRegressionTests
         fake.Delay = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var vm = new Numeris.ViewModels.AiAnalysisViewModel(service);
         vm.OpenAsync(request).GetAwaiter().GetResult();
-        var pending = vm.GenerateAsync(false);
+        vm.Draft = "First question";
+        var pending = vm.SendAsync();
         Require(SpinWait.SpinUntil(() => fake.Calls == 5, 5000), "Delayed question-edit fixture starts");
-        vm.EditQuestion("What is missing?", "data_limits", null);
+        vm.Draft = "What is missing?";
         fake.Delay.SetResult(); pending.GetAwaiter().GetResult();
-        Require(vm.Result is null && vm.Request!.Question == "What is missing?", "QuestionEditCancelsOldAnswer");
+        Require(vm.Messages.Count == 2 && vm.Draft == "What is missing?", "Typing a follow-up preserves the current reply and next draft");
         fake.Delay = null;
         var before = File.ReadAllText(path);
         using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -164,13 +201,16 @@ internal static class AiAnalysisRegressionTests
         Require(service.PrepareAsync(request, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Stale, "CorrectedOldRowInvalidatesCache");
         _ = service.AnalyzeAsync(request, true, CancellationToken.None).GetAwaiter().GetResult();
         Require(fake.Calls == 2, "Corrected data requires explicit generation");
-        var unknown = service.AnalyzeAsync(request with { Feature = AiFeature.Question, Question = "Show revenue and passwords" }, true, CancellationToken.None).GetAwaiter().GetResult();
-        Require(unknown.State == AiAnalysisState.Ready && fake.Calls == 2, "UnsupportedQuestionDoesNotReadAnalytics");
+        var empty = service.AnalyzeAsync(request with { Feature = AiFeature.Question, Question = "  " }, true, CancellationToken.None).GetAwaiter().GetResult();
+        Require(empty.State == AiAnalysisState.Ready && fake.Calls == 2, "Empty questions never send");
         var prepared = request with { Feature = AiFeature.Question, PreparedIntent = "data_limits" };
         Require(service.AnalyzeAsync(prepared, true, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Succeeded && fake.Calls == 3, "PreparedQuestionCallsOnce");
         var question = request with { Feature = AiFeature.Question, Question = "What can these reports not tell me?" };
-        Require(service.AnalyzeAsync(question, true, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Succeeded && fake.Calls == 5, "FreeTextCallsAtMostTwice");
-        Require(service.AnalyzeAsync(question, true, CancellationToken.None).GetAwaiter().GetResult().Saved && fake.Calls == 5, "Free-text cache hits do not route again");
+        Require(service.AnalyzeAsync(question, true, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Succeeded && fake.Calls == 4, "FreeTextCallsOnce");
+        Require(service.AnalyzeAsync(question, true, CancellationToken.None).GetAwaiter().GetResult().Saved && fake.Calls == 4, "Free-text cache hits do not send again");
+        var revisedQuestion = question with { Question = "What does the visitor drop mean?" };
+        Require(service.AnalyzeAsync(revisedQuestion, true, CancellationToken.None).GetAwaiter().GetResult().State == AiAnalysisState.Succeeded && fake.Calls == 5,
+            "A different question has its own cache identity and the word drop is not rejected");
         var count = store.LoadAsync().GetAwaiter().GetResult().Usage.Length;
         store.ClearResultsAsync().GetAwaiter().GetResult();
         Require(store.LoadAsync().GetAwaiter().GetResult().Usage.Length == count, "Clear results preserves spending");
@@ -187,12 +227,24 @@ internal static class AiAnalysisRegressionTests
     internal sealed class FakeClient : IOpenAiAnalysisClient
     {
         public int Calls;
+        public AiModelRequest? LastRequest;
         public TaskCompletionSource? Delay;
         public string? Failure { get; set; }
+        public int ChatDelayMilliseconds { get; set; }
         public AiRoute Route { get; set; } = new("supported", "data_limits", null, null);
-        public async Task<AiClientResult> GenerateAsync(AiModelRequest request, string apiKey, CancellationToken ct)
+        public async Task<AiClientResult> GenerateAsync(AiModelRequest request, string apiKey, CancellationToken ct, IProgress<string>? progress = null)
         {
+            LastRequest = request;
             Interlocked.Increment(ref Calls);
+            if (request.Conversation is not null)
+            {
+                progress?.Report("Hello");
+                if (ChatDelayMilliseconds > 0) await Task.Delay(ChatDelayMilliseconds, ct);
+                if (Delay is not null) await Delay.Task.WaitAsync(ct);
+                if (Failure is not null) return new(Failure);
+                progress?.Report(" from Numeris.");
+                return new("completed", "Hello from Numeris.");
+            }
             if (Delay is not null) await Delay.Task;
             if (Failure is not null) return new(Failure);
             if (request.Router) return new("completed", JsonSerializer.Serialize(Route, AiAnalysisPolicy.Json));

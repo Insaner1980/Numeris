@@ -84,13 +84,7 @@ public sealed partial class HorizontalBars : UserControl
     private void Render()
     {
         ItemsHost.Items.Clear();
-        if (Items is null)
-        {
-            RenderEmptyState();
-            return;
-        }
-
-        var rows = new List<BarRow>(Items);
+        var rows = Items?.ToList() ?? [];
         if (rows.Count == 0)
         {
             RenderEmptyState();
@@ -104,6 +98,7 @@ public sealed partial class HorizontalBars : UserControl
         var secondaryText = ThemeResources.Brush("NumerisTextSecondaryBrush");
         var tertiaryText = ThemeResources.Brush("NumerisTextTertiaryBrush");
         var neutralFill = ThemeResources.Brush("ChartBarNeutralBrush");
+        var topFill = ThemeResources.Brush("NumerisTextPrimaryBrush");
         var highlightFill = ThemeResources.Brush("ChartBarHighlightBrush");
         var barHeight = ThemeResources.Double(Compact ? "HorizontalBarCompactHeight" : "HorizontalBarHeight", Compact ? 4 : 6);
         var barRadius = ThemeResources.Double(Compact ? "HorizontalBarCompactCornerRadius" : "HorizontalBarCornerRadius", Compact ? 2 : 3);
@@ -143,10 +138,11 @@ public sealed partial class HorizontalBars : UserControl
             trackContainer.Children.Add(track);
 
             var fillWidth = Math.Clamp((double)Math.Max(0, row.Value) / scaleMax, 0, 1);
-            var isHighlight = HighlightTopValue && row.Value == max && max > 0;
+            var isTopValue = HighlightTopValue && row.Value == max && max > 0;
+            var fillBrush = isTopValue ? topFill : neutralFill;
             var fill = new Rectangle
             {
-                Fill = isHighlight ? highlightFill : neutralFill,
+                Fill = row.Highlight ? highlightFill : fillBrush,
                 RadiusX = barRadius,
                 RadiusY = barRadius,
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -193,4 +189,5 @@ public sealed class BarRow
 {
     public string Label { get; set; } = "";
     public long Value { get; set; }
+    public bool Highlight { get; set; }
 }

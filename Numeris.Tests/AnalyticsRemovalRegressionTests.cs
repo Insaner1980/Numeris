@@ -53,8 +53,8 @@ internal static class AnalyticsRemovalRegressionTests
                 "Migration must preserve data from other sources");
             Require(connection.ExecuteScalar<int>("SELECT COUNT(*) FROM connections WHERE id = 'sc' AND status = 'connected' AND config = '{\"clientId\":\"search-test\"}' AND last_sync = '2026-10-01'") == 1,
                 "Migration must preserve Search Console credentials metadata and sync status");
-            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 11
-                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key = 'schema_version'") == "11"
+            Require(connection.ExecuteScalar<int>("PRAGMA user_version") == 12
+                && connection.ExecuteScalar<string>("SELECT value FROM meta WHERE key = 'schema_version'") == "12"
                 && connection.ExecuteScalar<string>("PRAGMA quick_check") == "ok",
                 "Both schema versions and database integrity must be valid");
         }

@@ -8,6 +8,29 @@
     <Grid x:Name="MetricContent"
           Style="{StaticResource KpiCardSurfaceStyle}"
           RowSpacing="{StaticResource Space1}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState>
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind Inline, Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="MetricHeading.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="MetricValue.(Grid.Row)" Value="0" />
+                        <Setter Target="MetricValue.(Grid.Column)" Value="1" />
+                        <Setter Target="MetricValue.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="MetricValue.HorizontalAlignment" Value="Right" />
+                        <Setter Target="MetricValue.FontSize" Value="32" />
+                        <Setter Target="MetricValue.Margin" Value="0" />
+                        <Setter Target="MetricTrend.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -15,7 +38,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" ColumnSpacing="{StaticResource Space2}">
+        <Grid x:Name="MetricHeading" Grid.Row="0" Grid.ColumnSpan="2" Margin="0,0,8,0" ColumnSpacing="{StaticResource Space2}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -23,6 +46,7 @@
             <TextBlock Grid.Column="0"
                        Text="{x:Bind Label, Mode=OneWay}"
                        Style="{StaticResource KpiLabelTextStyle}"
+                       FontWeight="SemiBold"
                        VerticalAlignment="Center" />
             <controls:DeltaBadge Grid.Column="1"
                                  Value="{x:Bind ChangeValue, Mode=OneWay}"
@@ -35,18 +59,19 @@
                                  VerticalAlignment="Center" />
         </Grid>
 
-        <TextBlock Grid.Row="1"
+        <TextBlock x:Name="MetricValue" Grid.Row="1" Grid.ColumnSpan="2"
+                   VerticalAlignment="Center"
                    Text="{x:Bind Value, Mode=OneWay}"
                    Style="{StaticResource KpiValueTextStyle}"
                    Foreground="{x:Bind ValueBrush, Mode=OneWay}"
                    Margin="0,4,0,0" />
 
-        <TextBlock Grid.Row="2"
+        <TextBlock Grid.Row="2" Grid.ColumnSpan="2" TextWrapping="Wrap"
                    Text="{x:Bind Detail, Mode=OneWay}"
                    Style="{StaticResource MetaTextStyle}"
                    Visibility="{x:Bind DetailVisibility, Mode=OneWay}" />
 
-        <controls:Sparkline Grid.Row="3"
+        <controls:Sparkline x:Name="MetricTrend" Grid.Row="3" Grid.ColumnSpan="2"
                             Values="{x:Bind Trend, Mode=OneWay}"
                             VerticalAlignment="Bottom"
                             Margin="0,8,0,0" />

@@ -15,6 +15,16 @@ public sealed partial class KpiCard : UserControl
         InitializeComponent();
     }
 
+    public static readonly DependencyProperty InlineProperty =
+        DependencyProperty.Register(nameof(Inline), typeof(bool), typeof(KpiCard),
+            new PropertyMetadata(false, OnCardChanged));
+
+    public bool Inline
+    {
+        get => (bool)GetValue(InlineProperty);
+        set => SetValue(InlineProperty, value);
+    }
+
     public static readonly DependencyProperty LabelProperty =
         DependencyProperty.Register(nameof(Label), typeof(string), typeof(KpiCard),
             new PropertyMetadata("", OnCardChanged));

@@ -10,14 +10,12 @@ using LiveChartsCore.SkiaSharpView.Drawing.Layouts;
 using LiveChartsCore.SkiaSharpView.Painting;
 using LiveChartsCore.SkiaSharpView.SKCharts;
 using Numeris.Helpers;
-using SkiaSharp;
 
 namespace Numeris.Themes;
 
 /// <summary>A shared date heading and aligned values without decorative separators.</summary>
 public sealed class ChartTooltip : SKDefaultTooltip
 {
-    private static readonly SKTypeface TooltipTypeface = SKTypeface.FromFamilyName("Segoe UI");
     protected override void Initialize(Chart chart)
     {
         base.Initialize(chart);
@@ -55,7 +53,7 @@ public sealed class ChartTooltip : SKDefaultTooltip
     {
         Text = text,
         TextSize = 13,
-        Paint = new SolidColorPaint(ChartPalette.TooltipText) { SKTypeface = TooltipTypeface },
+        Paint = new SolidColorPaint(ChartPalette.TooltipText),
         Padding = new Padding(0, 0, right, bottom),
         HorizontalAlign = Align.Start,
         VerticalAlign = Align.Start,

@@ -10,6 +10,8 @@ using System.Threading;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using Numeris.Services.Database;
+using Numeris.Models.AppReporting;
+using Numeris.Services.Database.Repositories;
 using Numeris.Services.Settings;
 
 internal static class AndroidExportRegressionTests
@@ -40,6 +42,11 @@ internal static class AndroidExportRegressionTests
             database.WriteAsync(c => c.Execute("UPDATE bing_rank_traffic SET raw_json=@raw",
                 new { raw = JsonSerializer.Serialize(new { access_token = "synthetic-private-secret", escaped = new string('\\', 160_000) }) }))
                 .GetAwaiter().GetResult();
+            var mobile = new AppReportingRepository(database);
+            var app = mobile.SetBindingAsync(AppReportSource.Firebase, new(Project: "app-only-fixture"), true).GetAwaiter().GetResult();
+            var write = mobile.BeginAsync(app, "app-only-report", "snapshot").GetAwaiter().GetResult();
+            mobile.StageAsync(write, [new("app-only-row", "app-only-title", "{}")], null).GetAwaiter().GetResult();
+            mobile.CompleteAsync(write, null, null).GetAwaiter().GetResult();
             var destination = Path.Combine(directory, "reports.nmrx");
             var exporter = new AndroidReportExporter(database);
             var phrase = "synthetic fixture pässphrase".ToCharArray();
@@ -68,6 +75,8 @@ internal static class AndroidExportRegressionTests
                     "Escaped raw JSON must remain valid and within the Android character limit after serialization");
                 Require(snapshot.ExecuteScalar<long>("SELECT COUNT(*) FROM sqlite_master WHERE name='connections'") == 0,
                     "The snapshot must never contain connection configuration");
+                Require(snapshot.ExecuteScalar<long>("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'app_report_%'") == 0,
+                    "App reporting data and bindings must stay out of Android snapshots");
                 Require(snapshot.ExecuteScalar<long>("SELECT unique_visitors FROM cloudflare_traffic") == 11
                     && snapshot.ExecuteScalar<string>("SELECT raw_json FROM bing_rank_traffic")!.Contains("[REDACTED]", StringComparison.Ordinal)
                     && !Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(directory, "snapshot.db"))).Contains("synthetic-private-secret", StringComparison.Ordinal),
@@ -100,6 +109,9 @@ internal static class AndroidExportRegressionTests
                     && settings.RootElement.GetProperty("selectedPeriod").GetString() == "Last30Days"
                     && secrets.RootElement.GetProperty("cloudflare:cloudflare:fixture.com:api_token").GetString() == "synthetic-import-api-key",
                     "Opt-in configuration export must translate metadata and include only Android-compatible API credentials");
+                Require(!settings.RootElement.GetRawText().Contains("app-only", StringComparison.Ordinal)
+                    && !secrets.RootElement.GetRawText().Contains("Firebase", StringComparison.OrdinalIgnoreCase),
+                    "Opt-in transfer must omit mobile configuration and credentials");
             }
             if (fixtureDestination is not null) File.Copy(fullDestination,
                 Path.Combine(Path.GetDirectoryName(fixtureDestination)!, "windows-connections.nmrx"), overwrite: true);

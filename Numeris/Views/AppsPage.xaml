@@ -1,0 +1,306 @@
+<Page
+    x:Class="Numeris.Views.AppsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Numeris.Controls"
+    xmlns:models="using:Numeris.Models.AppReporting"
+    xmlns:vm="using:Numeris.ViewModels">
+    <Grid x:Name="AppsRoot" SizeChanged="AppsRoot_SizeChanged" RowDefinitions="Auto,*">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="LayoutStates">
+                <VisualState x:Name="NarrowLayout">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="HeaderControls.(Grid.Row)" Value="1" />
+                        <Setter Target="HeaderControls.(Grid.Column)" Value="0" />
+                        <Setter Target="HeaderControls.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="ToolbarPeriodColumn.Width" Value="*" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WideLayout">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="{StaticResource WideBreakpoint}" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Border Margin="{StaticResource PageHeaderMargin}" Style="{StaticResource PageHeaderBorderStyle}">
+            <Grid RowDefinitions="Auto,Auto,Auto">
+                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                    <TextBlock Text="KnitTools" Style="{StaticResource PageTitleTextBlockStyle}" VerticalAlignment="Center" />
+                    <Grid x:Name="HeaderControls" Grid.Column="1" VerticalAlignment="Center" ColumnSpacing="{StaticResource Space1}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="ToolbarPeriodColumn" Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <controls:PeriodSelector x:Name="ReportPeriod" AutomationProperties.Name="App reporting period"
+                                                 SelectionChanged="PeriodChanged" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource Space1}">
+                            <Button x:Name="RefreshButton" Style="{StaticResource ToolbarRefreshButtonStyle}"
+                                    Click="Refresh_Click" AutomationProperties.Name="Refresh app reports" ToolTipService.ToolTip="Refresh" />
+                            <controls:NumerisLogo x:Name="LoadingLogo" Visibility="Collapsed" Style="{StaticResource ReportLoadingLogoStyle}" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                              VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                    <SelectorBar x:Name="AppTabs" Style="{StaticResource TopTabSelectorBarStyle}" SelectionChanged="TabChanged"
+                                 AutomationProperties.Name="App report source">
+                        <SelectorBarItem Text="Overview" Tag="overview" />
+                        <SelectorBarItem Text="PostHog" Tag="PostHog" />
+                        <SelectorBarItem Text="Firebase" Tag="Firebase" />
+                        <SelectorBarItem Text="Google Play" Tag="Play" />
+                    </SelectorBar>
+                </ScrollViewer>
+                <InfoBar x:Name="OperationStatus" Grid.Row="2" Margin="0,16,0,0" Visibility="Collapsed" Style="{StaticResource StatusInfoBarStyle}"
+                         IsClosable="False" AutomationProperties.Name="App reporting status" />
+            </Grid>
+        </Border>
+        <ScrollViewer x:Name="Overview" Grid.Row="1" Margin="{StaticResource PageContentMargin}">
+            <StackPanel Spacing="{StaticResource PageSectionSpacing}" MaxWidth="{StaticResource PageContentMaxWidth}">
+                <Border Style="{StaticResource ChartCardBorderStyle}" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="{StaticResource Space2}">
+                        <TextBlock Text="Daily active installations" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                        <TextBlock x:Name="UsageCoverage" TextWrapping="Wrap" Style="{StaticResource MetaTextStyle}" />
+                        <Border x:Name="ActivityChart" Height="248" />
+                        <Button Content="Open event history" Click="UsageLink_Click" Style="{StaticResource SecondaryActionButtonStyle}" />
+                    </StackPanel>
+                </Border>
+                <Grid x:Name="UsageCards" ColumnSpacing="12" RowSpacing="12">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <controls:KpiCard x:Name="ActiveCard" Label="Active installations" Value="—" />
+                    <controls:KpiCard x:Name="ProjectsCard" Grid.Column="1" Label="Projects created" Value="—" />
+                    <controls:KpiCard x:Name="SessionsCard" Grid.Column="2" Label="Work sessions saved" Value="—" />
+                </Grid>
+                <StackPanel Spacing="{StaticResource Space1}">
+                    <TextBlock Text="Release population" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                    <TextBox x:Name="BuildVersion" Header="App version" Text="1.0.0" LostFocus="ReleaseChanged" />
+                    <TextBox x:Name="BuildCode" Header="Build code" Text="1" LostFocus="ReleaseChanged" />
+                </StackPanel>
+                <Button Content="Onboarding and retention" Click="PublisherLink_Click" Style="{StaticResource SecondaryActionButtonStyle}" />
+                <controls:KpiCard x:Name="CrashFreeCard" Label="Crash-free sessions" Value="—" />
+                <Button Content="Crashlytics reports" Click="FirebaseLink_Click" Style="{StaticResource SecondaryActionButtonStyle}" />
+                <StackPanel x:Name="CrashGroups" Visibility="Collapsed" Spacing="8">
+                    <TextBlock Text="Highest-impact crash groups" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                    <TextBlock x:Name="CrashGroupList" TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
+                    <Button Content="Open crash groups" Click="CrashGroupsLink_Click" Style="{StaticResource SecondaryActionButtonStyle}" />
+                </StackPanel>
+                <StackPanel x:Name="StoreSummary" Visibility="Collapsed" Spacing="8">
+                    <TextBlock Text="Google Play store listing" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                    <TextBlock x:Name="StoreValues" TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
+                    <Button Content="Store listing performance" Click="StoreLink_Click" Style="{StaticResource SecondaryActionButtonStyle}" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="SourceSummary" Grid.Row="1" Margin="{StaticResource PageContentMargin}" Visibility="Collapsed">
+            <StackPanel MaxWidth="{StaticResource PageContentMaxWidth}" Spacing="{StaticResource PageSectionSpacing}" Padding="0,0,0,12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="SummaryTitle" Style="{StaticResource PageTitleTextBlockStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SummaryPeriod" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="BrowseReports" Grid.Column="1" Content="Browse reports" Click="BrowseReports_Click"
+                            Style="{StaticResource SecondaryActionButtonStyle}" VerticalAlignment="Top" />
+                </Grid>
+                <StackPanel x:Name="PostHogSummary" Visibility="Collapsed" Spacing="{StaticResource PageSectionSpacing}">
+                    <Border Style="{StaticResource ContentCardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                                <controls:KpiCard x:Name="PostHogActive" Label="Active installations" Value="—" SurfaceStyle="{StaticResource KpiFlatSurfaceStyle}" />
+                                <controls:KpiCard x:Name="PostHogProjects" Grid.Column="1" Label="Projects created" Value="—" SurfaceStyle="{StaticResource KpiFlatSurfaceStyle}" />
+                                <controls:KpiCard x:Name="PostHogSessions" Grid.Column="2" Label="Work sessions saved" Value="—" SurfaceStyle="{StaticResource KpiFlatSurfaceStyle}" />
+                            </Grid>
+                            <TextBlock x:Name="PostHogCoverage" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource ChartCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Daily active installations" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <Border x:Name="PostHogChart" Height="208" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource ContentCardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Most frequent events" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <controls:HorizontalBars x:Name="TopEvents" HighlightTopValue="True" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+                <StackPanel x:Name="FirebaseSummary" Visibility="Collapsed" Spacing="{StaticResource PageSectionSpacing}">
+                    <Border Style="{StaticResource ChartCardBorderStyle}">
+                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="24" RowSpacing="12">
+                            <StackPanel x:Name="SessionHeadline" VerticalAlignment="Center" Spacing="6">
+                                <TextBlock x:Name="FirebaseRate" Text="—" Style="{StaticResource HeroValueTextStyle}" />
+                                <TextBlock Text="Crash-free sessions" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                                <TextBlock x:Name="FirebaseCoverage" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" MaxWidth="248" HorizontalAlignment="Left" />
+                            </StackPanel>
+                            <Border x:Name="FirebaseChart" Grid.Column="1" Height="164" />
+                        </Grid>
+                    </Border>
+                    <Border Style="{StaticResource ContentCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Issues by impact" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <TextBlock x:Name="IssuesEmpty" Text="No issue data for this period." Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                            <StackPanel x:Name="IssuesTable" Visibility="Collapsed">
+                                <Grid ColumnDefinitions="*,108,64" ColumnSpacing="8" Padding="0,8"
+                                      Style="{StaticResource DataTableHeaderBorderStyle}">
+                                    <TextBlock Text="Issue" Style="{StaticResource DataTableHeaderTextBlockStyle}" />
+                                    <TextBlock Grid.Column="1" Text="Affected users" TextAlignment="Right" TextWrapping="Wrap"
+                                               Style="{StaticResource DataTableHeaderTextBlockStyle}" />
+                                    <TextBlock Grid.Column="2" Text="Events" TextAlignment="Right" Style="{StaticResource DataTableHeaderTextBlockStyle}" />
+                                </Grid>
+                                <ItemsControl x:Name="IssueRows">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:CrashIssueDisplay">
+                                            <Grid ColumnDefinitions="*,108,64" ColumnSpacing="8" Padding="0,8"
+                                                  Style="{StaticResource DataTableRowGridStyle}">
+                                                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Users}" Style="{StaticResource DataTableNumberTextBlockStyle}" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind Events}" Style="{StaticResource DataTableNumberTextBlockStyle}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <HyperlinkButton Content="View issue report" Tag="firebase.crashlytics.report.topIssues" Click="SummaryReport_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Button Content="Session history  ›" Tag="firebase.bigquery.sessions" Click="SummaryReport_Click"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Style="{StaticResource SecondaryActionButtonStyle}" />
+                </StackPanel>
+                <Grid x:Name="PlaySummary" Visibility="Collapsed" ColumnDefinitions="3*,2*" RowDefinitions="Auto,Auto,Auto,Auto"
+                      ColumnSpacing="{StaticResource PageSectionSpacing}" RowSpacing="{StaticResource PageSectionSpacing}">
+                    <Border x:Name="ConversionPanel" Style="{StaticResource ContentCardBorderStyle}">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Store listing conversion" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <controls:HorizontalBars x:Name="ConversionBars" />
+                            <TextBlock x:Name="StoreCoverage" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                            <controls:KpiCard x:Name="ConversionRate" Label="Conversion rate" Value="—" SurfaceStyle="{StaticResource KpiFlatSurfaceStyle}" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="RatingsPanel" Grid.Column="1" Style="{StaticResource ContentCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Ratings" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <TextBlock x:Name="RatingAverage" Text="—" Style="{StaticResource HeroValueTextStyle}" />
+                            <TextBlock x:Name="RatingCoverage" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                            <controls:HorizontalBars x:Name="RatingBars" Compact="True" Visibility="Collapsed" />
+                            <HyperlinkButton Content="View ratings reports" Tag="play.ratings" Click="SummaryReport_Click" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="AcquisitionsPanel" Grid.Row="1" Style="{StaticResource ChartCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Daily acquisitions" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <Border x:Name="AcquisitionChart" Height="208" />
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="ReviewsPanel" Grid.Row="1" Grid.Column="1" Style="{StaticResource ContentCardBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Written reviews" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                            <TextBlock x:Name="ReviewsSummary" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                            <HyperlinkButton x:Name="ReviewsLink" Content="View reviews" Tag="play.reviews" Click="SummaryReport_Click" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid x:Name="Browser" Grid.Row="1" Visibility="Collapsed" Margin="{StaticResource PageContentMargin}"
+              RowDefinitions="Auto,*" RowSpacing="12">
+            <Button x:Name="BackToSummary" Content="Back to summary" Click="BackToSummary_Click" Style="{StaticResource SecondaryActionButtonStyle}" />
+            <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="CatalogColumn" Width="275" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="CatalogPane" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+                <TextBox x:Name="CatalogSearch" PlaceholderText="Search reports" AutomationProperties.Name="Search app reports"
+                         TextChanged="CatalogSearchChanged" />
+                <Button x:Name="ImportFile" Grid.Row="1" Content="Import Play report" Click="Import_Click"
+                        Visibility="Collapsed" Style="{StaticResource SecondaryActionButtonStyle}" />
+                <ListView x:Name="ReportCatalog" Grid.Row="2" SelectionMode="Single" SelectionChanged="CatalogSelectionChanged"
+                          AutomationProperties.Name="Available reports" Style="{StaticResource PlainListViewStyle}">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AppReportChoice">
+                            <Grid Style="{StaticResource DataTableRowGridStyle}" AutomationProperties.Name="{x:Bind Label}">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Report.Title}" TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" />
+                                    <TextBlock Text="{x:Bind Report.Group}" TextWrapping="Wrap" Style="{StaticResource MetaTextStyle}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock x:Name="CatalogEmpty" Grid.Row="2" Text="No reports match your search."
+                           Visibility="Collapsed" Style="{StaticResource EmptyStateTextStyle}" />
+            </Grid>
+            <TextBlock x:Name="ReportSelectionPrompt" Grid.Column="1" Text="Select a report to see its data."
+                       Visibility="Collapsed" Style="{StaticResource EmptyStateTextStyle}" />
+            <Grid x:Name="ReportPane" Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
+                <StackPanel Spacing="{StaticResource Space1}">
+                    <Button x:Name="BackToReports" Content="Back to reports" Click="Back_Click" Visibility="Collapsed"
+                            Style="{StaticResource SecondaryActionButtonStyle}" />
+                    <TextBlock x:Name="ReportTitle" Style="{StaticResource SectionTitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <controls:StatusPill x:Name="ReportStatus" />
+                    <TextBlock x:Name="ReportCoverage" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="ReportLimitation" Style="{StaticResource MetaTextStyle}" TextWrapping="Wrap" />
+                    <HyperlinkButton x:Name="ReadDocumentation" Content="Source documentation" />
+                    <Button x:Name="ReadHistory" Content="Load full available history" Click="History_Click"
+                            Style="{StaticResource SecondaryActionButtonStyle}" />
+                    <Button x:Name="LookupOrder" Content="Look up an order" Click="LookupOrder_Click"
+                            Visibility="Collapsed" Style="{StaticResource SecondaryActionButtonStyle}" />
+                    <TextBox x:Name="RowSearch" PlaceholderText="Find rows and fields" AutomationProperties.Name="Filter report rows"
+                             TextChanged="RowSearchChanged" />
+                    <ComboBox x:Name="RowDimension" PlaceholderText="All breakdown values" AutomationProperties.Name="Report breakdown"
+                              SelectionChanged="DimensionChanged" />
+                </StackPanel>
+                <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" RowSpacing="4">
+                    <Grid Style="{StaticResource DataTableHeaderBorderStyle}" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Text="Record" Style="{StaticResource DataTableHeaderTextBlockStyle}" VerticalAlignment="Center" />
+                        <Button x:Name="SortDate" Grid.Column="1" Content="Newest first" Click="Sort_Click"
+                                AutomationProperties.Name="Sort report rows by date" Style="{StaticResource SecondaryActionButtonStyle}" />
+                        <TextBlock Grid.Column="2" Text="Value" Style="{StaticResource DataTableHeaderTextBlockStyle}" VerticalAlignment="Center" />
+                    </Grid>
+                    <ListView x:Name="ReportRows" Grid.Row="1" IsItemClickEnabled="True" ItemClick="ReportRowClicked"
+                              AutomationProperties.Name="Report rows" Style="{StaticResource DataListViewStyle}">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="models:AppReportRow">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Style="{StaticResource DataTableRowGridStyle}">
+                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource DataTableCellTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind DayLabel}" Style="{StaticResource DataTableCellTextBlockStyle}" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind ValueLabel}" Style="{StaticResource DataTableNumberTextBlockStyle}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock x:Name="ReportEmpty" Grid.Row="1" IsHitTestVisible="False"
+                               Visibility="Collapsed" Style="{StaticResource EmptyStateTextStyle}" />
+                    <StackPanel x:Name="ReportPagination" Grid.Row="2" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                        <Button x:Name="PreviousPage" Content="Previous" Click="Previous_Click" IsEnabled="False" />
+                        <Button x:Name="NextPage" Content="Next" Click="Next_Click" IsEnabled="False" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+            </Grid>
+        </Grid>
+        <Border Grid.Row="1" x:Name="DetailsPanel" Visibility="Collapsed" HorizontalAlignment="Right"
+                MaxWidth="520" MinWidth="240" Style="{StaticResource PageDetailPanelBorderStyle}">
+            <Border.KeyboardAccelerators><KeyboardAccelerator Key="Escape" Invoked="DetailEscape" /></Border.KeyboardAccelerators>
+            <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="8">
+                <Button x:Name="CloseDetails" Content="Close details" Click="CloseDetails_Click" />
+                <TextBlock x:Name="DetailTitle" Grid.Row="1" TextWrapping="Wrap" Style="{StaticResource SectionTitleTextBlockStyle}" />
+                <Button x:Name="RemoteDetail" Grid.Row="2" Content="Load Crashlytics detail" Click="RemoteDetail_Click" Visibility="Collapsed" />
+                <ScrollViewer Grid.Row="3">
+                    <StackPanel Spacing="8">
+                        <ListView x:Name="RelatedEvents" IsItemClickEnabled="True" ItemClick="RelatedEventClicked"
+                                  AutomationProperties.Name="Crashlytics details" DisplayMemberPath="Title" Visibility="Collapsed" MaxHeight="190" />
+                        <TextBlock x:Name="DetailText" IsTextSelectionEnabled="True" TextWrapping="Wrap"
+                                   Style="{StaticResource BodyTextStyle}" AutomationProperties.Name="Report detail fields" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

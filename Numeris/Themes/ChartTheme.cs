@@ -6,7 +6,10 @@ using LiveChartsCore;
 using LiveChartsCore.Drawing;
 using LiveChartsCore.Kernel.Sketches;
 using LiveChartsCore.Measure;
+using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
+using LiveChartsCore.SkiaSharpView.Drawing;
+using LiveChartsCore.SkiaSharpView.Drawing.Geometries;
 using LiveChartsCore.SkiaSharpView.Painting;
 using LiveChartsCore.SkiaSharpView.Painting.Effects;
 using LiveChartsCore.SkiaSharpView.WinUI;
@@ -29,6 +32,14 @@ public static class ChartTheme
     public const string DefaultEmptyText = "No data for this period";
     private const string EmptyStateTag = "ChartEmptyState";
     private static readonly float[] ComparisonDashPattern = [4f, 4f];
+
+    static ChartTheme()
+    {
+        LiveCharts.Configure(settings => settings.HasTextSettings(new TextSettings
+        {
+            DefaultTypeface = ChartPalette.Typeface,
+        }));
+    }
 
     public static CartesianChart CreateCartesianChart()
     {
@@ -84,10 +95,10 @@ public static class ChartTheme
         }
     }
 
-    public static ColumnSeries<T> CreateMatteColumnSeries<T>(string name, IReadOnlyList<T> values, int? highlightIndex = null)
+    public static ColumnSeries<T, TopRoundedColumnGeometry> CreateMatteColumnSeries<T>(string name, IReadOnlyList<T> values, int? highlightIndex = null)
     {
         var matteFill = new SolidColorPaint(ChartPalette.BarNeutral);
-        var series = new ColumnSeries<T>
+        var series = new ColumnSeries<T, TopRoundedColumnGeometry>
         {
             Name = name,
             Values = values,
@@ -112,9 +123,46 @@ public static class ChartTheme
         return StyleColumnSeries(series);
     }
 
-    public static ColumnSeries<T> CreateMutedColumnSeries<T>(string name, IReadOnlyList<T> values)
+    public static ICartesianSeries CreateTrafficVisitorsSeries(IReadOnlyList<long?> values)
     {
-        var series = new ColumnSeries<T>
+        if (IsDense(values.Count))
+            return CreateVolumeSeries("Visitors", values, SeriesEmphasis.Primary);
+
+        var series = CreateMatteColumnSeries("Visitors", values, DateSeries.LatestIndex(values));
+        if (values.Count <= 7)
+        {
+            series.DataLabelsPaint = new SolidColorPaint(ChartPalette.Accent);
+            series.DataLabelsSize = 12;
+            series.DataLabelsPosition = DataLabelsPosition.Top;
+            series.DataLabelsFormatter = point => point.Context.Chart.ControlSize.Width >= 70 * values.Count
+                ? DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue)
+                : "";
+        }
+
+        return series;
+    }
+
+    public static ScatterSeries<ObservablePoint> CreateLatestVisitorMarker(int index, long value) => new()
+    {
+        Values = [new ObservablePoint(index, value)],
+        Fill = new SolidColorPaint(ChartPalette.CardSurface),
+        Stroke = new SolidColorPaint(ChartPalette.BarHighlight) { StrokeThickness = 2.5f },
+        GeometrySize = 8,
+        MinGeometrySize = 8,
+        ZIndex = 5,
+        DataPadding = new LvcPoint(0, 0),
+        IsHoverable = false,
+        IsVisibleAtLegend = false,
+        DataLabelsPaint = new SolidColorPaint(ChartPalette.Accent),
+        DataLabelsSize = 12,
+        DataLabelsPosition = DataLabelsPosition.Top,
+        DataLabelsPadding = new Padding(6, 3),
+        DataLabelsFormatter = point => point.Context.Chart.ControlSize.Width >= 220 ? DisplayFormat.Number(value) : "",
+    };
+
+    public static ColumnSeries<T, TopRoundedColumnGeometry> CreateMutedColumnSeries<T>(string name, IReadOnlyList<T> values)
+    {
+        var series = new ColumnSeries<T, TopRoundedColumnGeometry>
         {
             Name = name,
             Values = values,
@@ -166,18 +214,20 @@ public static class ChartTheme
     /// <summary>Edellisen jakson vertailuviiva: haalea katkoviiva ilman täyttöä ja pisteitä, piirretään nykyisen sarjan taakse.</summary>
     public static LineSeries<T> CreateComparisonLineSeries<T>(string name, IReadOnlyList<T> values)
     {
+        var sparse = NeedsMarkers(values);
+        var color = ChartPalette.Tertiary;
         var series = new LineSeries<T>
         {
             Name = name,
             Values = values,
-            Stroke = new SolidColorPaint(ChartPalette.Tertiary)
+            Stroke = new SolidColorPaint(color)
             {
                 StrokeThickness = 1.5f,
                 PathEffect = new DashEffect(ComparisonDashPattern),
             },
             GeometryStroke = null,
-            GeometryFill = null,
-            GeometrySize = 0,
+            GeometryFill = sparse ? new SolidColorPaint(color) : null,
+            GeometrySize = sparse ? 5 : 0,
             Fill = null,
             LineSmoothness = 0,
         };
@@ -185,7 +235,7 @@ public static class ChartTheme
         return series;
     }
 
-    public static ColumnSeries<T> StyleColumnSeries<T>(ColumnSeries<T> series)
+    private static ColumnSeries<T, TopRoundedColumnGeometry> StyleColumnSeries<T>(ColumnSeries<T, TopRoundedColumnGeometry> series)
     {
         series.Stroke = null;
         series.MaxBarWidth = ThemeResources.Double("ChartColumnMaxBarWidth", 72);
@@ -217,6 +267,21 @@ public static class ChartTheme
         series.YToolTipLabelFormatter = point => DisplayFormat.AxisNumber(point.Coordinate.PrimaryValue);
 
         return series;
+    }
+
+    public sealed class TopRoundedColumnGeometry : BaseRoundedRectangleGeometry, IDrawnElement<SkiaSharpDrawingContext>
+    {
+        private readonly SKPoint[] _corners = new SKPoint[4];
+
+        public void Draw(SkiaSharpDrawingContext context)
+        {
+            var bounds = SKRect.Create(X, Y, Width, Height);
+            var radius = BorderRadius;
+            _corners[0] = _corners[1] = new SKPoint(Math.Min(radius.X, Width / 2), Math.Min(radius.Y, Height / 2));
+            using var shape = new SKRoundRect();
+            shape.SetRectRadii(bounds, _corners);
+            context.Canvas.DrawRoundRect(shape, context.ActiveSkiaPaint);
+        }
     }
 
     public static CartesianChart StyleChartForBars(CartesianChart chart)
@@ -275,7 +340,7 @@ public static class ChartTheme
         axis.TextSize = 12;
         axis.LabelsPaint = new SolidColorPaint(ChartPalette.AxisText);
         axis.SeparatorsPaint = showSeparators
-            ? new SolidColorPaint(ChartPalette.GridLine) { StrokeThickness = 1, PathEffect = new DashEffect(ComparisonDashPattern) }
+            ? new SolidColorPaint(ChartPalette.GridLine) { StrokeThickness = 1 }
             : null;
         return axis;
     }
