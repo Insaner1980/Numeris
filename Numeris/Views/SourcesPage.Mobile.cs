@@ -140,7 +140,13 @@ public sealed partial class SourcesPage
                 status.Text = isPostHog ? "Checking PostHog access…" : "Waiting for Google sign-in in your browser…";
                 status.StartBringIntoView();
                 var result = await _mobile.ConnectAsync(source, ReadInput(), secret.Password, LaunchMobileSignInAsync);
-                SetMobileStatus(result);
+                if (!result.Succeeded)
+                {
+                    status.Text = result.Message;
+                    status.StartBringIntoView();
+                    return;
+                }
+                SetMobileStatus(result.Message);
                 args.Cancel = false;
             }
             catch (Exception ex)

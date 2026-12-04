@@ -6,9 +6,12 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web;
 using Dapper;
 using Numeris.Models;
 using Numeris.Models.AppReporting;
@@ -139,6 +142,7 @@ internal static partial class AppsReportingRegressionTests
     private static async Task PlaySyncAsync()
     {
         var forbidden = false;
+        var denyAll = true;
         var emptyFreshness = false;
         var downloads = 0;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -149,9 +153,10 @@ internal static partial class AppsReportingRegressionTests
         {
             var uri = request.RequestUri!;
             var path = Uri.UnescapeDataString(uri.AbsolutePath);
+            if (denyAll && uri.Host != "oauth2.googleapis.com") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
             return Task.FromResult(uri.Host switch
             {
-                "oauth2.googleapis.com" => Json("""{"access_token":"fixture-google","expires_in":3600,"token_type":"Bearer"}"""),
+                "oauth2.googleapis.com" => Json("""{"access_token":"fixture-google","refresh_token":"fixture-refresh","expires_in":3600,"token_type":"Bearer"}"""),
                 "playdeveloperreporting.googleapis.com" => PlayVitalsResponse(request, today, emptyFreshness, forbidden),
                 "androidpublisher.googleapis.com" => PublisherResponse(path),
                 "storage.googleapis.com" when path.EndsWith("/o", StringComparison.Ordinal)
@@ -160,11 +165,21 @@ internal static partial class AppsReportingRegressionTests
                     => PlayDownload(ref downloads, date),
                 _ => throw new InvalidOperationException($"Unexpected fixture endpoint {uri.Host} {path}"),
             });
-        }, google: true);
+        });
         const AppReportSource source = AppReportSource.Play;
         var sync = fixture.Sync;
         var config = new AppSourceConfiguration(Bucket: "pubsite_prod_fixture", ClientId: ReportingFixture.ClientId);
-        await fixture.BindAsync(source, config);
+        var rejected = await sync.ConnectAsync(source, config, "fixture-secret", CompleteFixtureSignInAsync);
+        Require(!rejected.Succeeded && rejected.Message.Contains("HTTP 403", StringComparison.Ordinal)
+            && await fixture.Repository.GetBindingAsync(source) is null,
+            "Denied Play access must be reported as a rejected connection without creating a binding");
+        denyAll = false;
+        forbidden = true;
+        var accepted = await sync.ConnectAsync(source, config, "fixture-secret", CompleteFixtureSignInAsync);
+        Require(accepted.Succeeded
+            && (await fixture.Repository.GetBindingAsync(source))?.Connected == true,
+            "A grant that passes an independent Play check must be accepted");
+        forbidden = false;
         Require((await sync.TestAsync(source, config, "")).Contains("Publisher API verified", StringComparison.Ordinal),
             "The Play access check must verify independent APIs with the refreshed token");
         await sync.RefreshAsync(source, Period.Last7Days, false, "play.reviews", null);
@@ -192,6 +207,17 @@ internal static partial class AppsReportingRegressionTests
         await sync.RefreshAsync(source, Period.All, true, AppReportCatalog.StorePerformance, null);
         Require(downloads == 1 && (await fixture.ReadAsync(AppReportCatalog.StorePerformance)).Rows.Any(row => row.Amount == 20),
             "Monthly files must be parsed and stored once per provider generation");
+    }
+
+    private static async Task CompleteFixtureSignInAsync(Uri authorization)
+    {
+        var query = HttpUtility.ParseQueryString(authorization.Query);
+        var redirect = new Uri(query["redirect_uri"]!);
+        using var browser = new TcpClient();
+        await browser.ConnectAsync(IPAddress.Loopback, redirect.Port);
+        var callback = $"GET /oauth2callback?state={Uri.EscapeDataString(query["state"]!)}&code=fixture-code HTTP/1.1\r\n"
+            + $"Host: 127.0.0.1:{redirect.Port}\r\n\r\n";
+        await browser.GetStream().WriteAsync(Encoding.ASCII.GetBytes(callback));
     }
 
     private static HttpResponseMessage PlayVitalsResponse(HttpRequestMessage request, DateOnly today, bool empty, bool forbidden)

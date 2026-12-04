@@ -46,7 +46,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
         return (await VerifyAsync(source, current.Configuration, await TokenAsync(current, ct).ConfigureAwait(false), ct).ConfigureAwait(false)).Message;
     }
 
-    public async Task<string> ConnectAsync(AppReportSource source, AppSourceConfiguration input, string secret,
+    public async Task<(string Message, bool Succeeded)> ConnectAsync(AppReportSource source, AppSourceConfiguration input, string secret,
         Func<Uri, Task> openBrowser, CancellationToken ct = default)
     {
         var configuration = Normalize(source, input);
@@ -64,7 +64,7 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
             }
             var status = await VerifyAsync(source, configuration, tokens?.AccessToken ?? secret, ct);
             if (!status.Verified)
-                return previous?.Connected == true ? status.Message + " The earlier grant is still saved." : status.Message;
+                return (previous?.Connected == true ? status.Message + " The earlier grant is still saved." : status.Message, false);
             var epoch = Guid.NewGuid().ToString("N");
             try
             {
@@ -78,8 +78,9 @@ public sealed class AppReportingSyncService(AppReportingRepository repository, C
                 throw;
             }
             Cancel(source);
-            return await CleanVaultAsync(source) ? status.Message
+            var message = await CleanVaultAsync(source) ? status.Message
                 : status.Message + " Windows could not remove all superseded credentials.";
+            return (message, true);
         }
         finally { gate.Release(); }
     }
